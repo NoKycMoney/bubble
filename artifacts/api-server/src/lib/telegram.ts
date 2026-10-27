@@ -6,7 +6,6 @@ let username: string | null = null;
 let pollingStarted = false;
 const TELEGRAM_POLLING_LOCK_NAMESPACE = 0x43525950;
 const TELEGRAM_POLLING_LOCK_ID = 1;
-type PollingLockClient = Awaited<ReturnType<typeof pool.connect>>;
 
 interface TelegramResponse<T> {
   ok: boolean;
@@ -103,30 +102,34 @@ export async function sendTelegramText(
   return Boolean(result);
 }
 
-async function acquireTelegramPollingLock(): Promise<PollingLockClient> {
+async function acquireTelegramPollingLock() {
   while (true) {
-    let client: PollingLockClient | undefined;
     try {
-      client = await pool.connect();
-      const result = await client.query<{ locked: boolean }>(
-        "SELECT pg_try_advisory_lock($1, $2) AS locked",
-        [TELEGRAM_POLLING_LOCK_NAMESPACE, TELEGRAM_POLLING_LOCK_ID],
-      );
-      if (result.rows[0]?.locked) return client;
+      const client = await pool.connect();
+      try {
+        const result = await client.query<{ locked: boolean }>(
+          "SELECT pg_try_advisory_lock($1, $2) AS locked",
+          [TELEGRAM_POLLING_LOCK_NAMESPACE, TELEGRAM_POLLING_LOCK_ID],
+        );
+        if (result.rows[0]?.locked) return client;
 
-      client.release();
-      client = undefined;
-      logger.info("Telegram updates are already being polled by another API instance");
+        client.release();
+        logger.info("Telegram updates are already being polled by another API instance");
+      } catch (error) {
+        client.release(error instanceof Error ? error : new Error("Polling lock failed"));
+        logger.warn({ err: error }, "Failed to acquire Telegram polling lock");
+      }
     } catch (error) {
-      client?.release(error instanceof Error ? error : new Error("Polling lock failed"));
-      logger.warn({ err: error }, "Failed to acquire Telegram polling lock");
+      logger.warn({ err: error }, "Could not connect for Telegram polling lock");
     }
 
     await new Promise((resolve) => setTimeout(resolve, 15_000));
   }
 }
 
-async function pollTelegramUpdates(lockClient: PollingLockClient): Promise<void> {
+async function pollTelegramUpdates(
+  lockClient: Awaited<ReturnType<typeof acquireTelegramPollingLock>>,
+): Promise<void> {
   let offset: number | undefined;
   while (true) {
     try {
