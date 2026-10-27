@@ -154,8 +154,8 @@ function BubbleMode({ coins, range, liquidations, marketLoading, liquidationsLoa
     const cellWidth = width / columns;
     const cellHeight = height / rows;
     const cellSize = Math.min(cellWidth, cellHeight);
-    const maximumDiameter = Math.max(7, cellSize * 0.88);
-    const minimumDiameter = Math.max(6, maximumDiameter * 0.48);
+    const maximumDiameter = Math.max(7, Math.min(cellSize * 1.45, Math.min(width, height) * 0.32));
+    const minimumDiameter = Math.max(6, maximumDiameter * 0.42);
     const maximumChange = Math.max(
       ...visibleCoins.map(coin => Math.abs(coin.changePct ?? 0)),
       0,
@@ -175,15 +175,18 @@ function BubbleMode({ coins, range, liquidations, marketLoading, liquidationsLoa
       const cell = shuffledCellByRank.get(coin.rank) ?? index;
       const column = cell % columns;
       const row = Math.floor(cell / columns);
-      const xJitter = (seededUnit(coin.rank, 1) - 0.5) * cellWidth * 0.1;
-      const yJitter = (seededUnit(coin.rank, 2) - 0.5) * cellHeight * 0.1;
-      const x = (column + 0.5) * cellWidth + xJitter;
-      const y = (row + 0.5) * cellHeight + yJitter;
-      const availableDrift = Math.max(0, (cellSize - size) / 2 - 1);
-      const driftLimit = Math.min(5, availableDrift * 0.7);
-      const driftX = (seededUnit(coin.rank, 3) * 2 - 1) * driftLimit;
-      const driftY = (seededUnit(coin.rank, 4) * 2 - 1) * driftLimit;
-      const duration = 14 + seededUnit(coin.rank, 5) * 12;
+      const radius = size / 2;
+      const maxDriftX = Math.max(0, Math.min(cellWidth * 0.24, (width - size) / 2 - 2));
+      const maxDriftY = Math.max(0, Math.min(cellHeight * 0.24, (height - size) / 2 - 2));
+      const xJitter = (seededUnit(coin.rank, 1) - 0.5) * cellWidth * 0.34;
+      const yJitter = (seededUnit(coin.rank, 2) - 0.5) * cellHeight * 0.34;
+      const x = Math.max(radius + maxDriftX + 2, Math.min(width - radius - maxDriftX - 2, (column + 0.5) * cellWidth + xJitter));
+      const y = Math.max(radius + maxDriftY + 2, Math.min(height - radius - maxDriftY - 2, (row + 0.5) * cellHeight + yJitter));
+      const driftX = (seededUnit(coin.rank, 3) < 0.5 ? -1 : 1)
+        * maxDriftX * (0.7 + seededUnit(coin.rank, 8) * 0.3);
+      const driftY = (seededUnit(coin.rank, 4) < 0.5 ? -1 : 1)
+        * maxDriftY * (0.7 + seededUnit(coin.rank, 9) * 0.3);
+      const duration = 11 + seededUnit(coin.rank, 5) * 13;
 
       return {
         coin,
@@ -276,12 +279,144 @@ function BubbleMode({ coins, range, liquidations, marketLoading, liquidationsLoa
     };
   };
 
+  const pushFromBubble = (
+    current: Record<number, BubblePosition>,
+    draggedRank: number,
+    target: BubblePosition,
+  ): Record<number, BubblePosition> => {
+    const next: Record<number, BubblePosition> = {};
+    for (const layout of bubbleLayouts) {
+      const rank = layout.coin.rank;
+      const point = current[rank] ?? layout;
+      next[rank] = clampPosition(rank, point.x, point.y);
+    }
+
+    const bucketSize = Math.max(12, ...bubbleLayouts.map(layout => layout.size));
+    const buckets = new Map<string, Set<number>>();
+    const bucketKey = (point: BubblePosition) =>
+      `${Math.floor(point.x / bucketSize)}:${Math.floor(point.y / bucketSize)}`;
+    const addToBucket = (rank: number, point: BubblePosition) => {
+      const key = bucketKey(point);
+      const bucket = buckets.get(key) ?? new Set<number>();
+      bucket.add(rank);
+      buckets.set(key, bucket);
+    };
+    const moveRank = (rank: number, point: BubblePosition) => {
+      const previous = next[rank];
+      const oldKey = bucketKey(previous);
+      const oldBucket = buckets.get(oldKey);
+      oldBucket?.delete(rank);
+      if (oldBucket?.size === 0) buckets.delete(oldKey);
+      next[rank] = point;
+      addToBucket(rank, point);
+    };
+
+    for (const layout of bubbleLayouts) {
+      addToBucket(layout.coin.rank, next[layout.coin.rank]);
+    }
+    moveRank(draggedRank, clampPosition(draggedRank, target.x, target.y));
+
+    const queue = [draggedRank];
+    const visitCount = new Map<number, number>();
+    const maxVisits = Math.max(1, bubbleLayouts.length * 3);
+    for (let cursor = 0; cursor < queue.length && cursor < maxVisits; cursor++) {
+      const sourceRank = queue[cursor];
+      const sourceVisits = visitCount.get(sourceRank) ?? 0;
+      if (sourceVisits >= 3) continue;
+      visitCount.set(sourceRank, sourceVisits + 1);
+      const sourceLayout = bubbleLayoutsByRank.get(sourceRank);
+      const sourcePoint = next[sourceRank];
+      if (!sourceLayout || !sourcePoint) continue;
+
+      const sourceBucketX = Math.floor(sourcePoint.x / bucketSize);
+      const sourceBucketY = Math.floor(sourcePoint.y / bucketSize);
+      const nearbyRanks: number[] = [];
+      for (let y = sourceBucketY - 1; y <= sourceBucketY + 1; y++) {
+        for (let x = sourceBucketX - 1; x <= sourceBucketX + 1; x++) {
+          nearbyRanks.push(...(buckets.get(`${x}:${y}`) ?? []));
+        }
+      }
+
+      for (const otherRank of nearbyRanks) {
+        if (otherRank === sourceRank || otherRank === draggedRank) continue;
+        const otherLayout = bubbleLayoutsByRank.get(otherRank);
+        const otherPoint = next[otherRank];
+        if (!otherLayout || !otherPoint) continue;
+
+        const minimumDistance = (sourceLayout.size + otherLayout.size) * 0.4;
+        const dx = otherPoint.x - sourcePoint.x;
+        const dy = otherPoint.y - sourcePoint.y;
+        const distance = Math.hypot(dx, dy);
+        if (distance >= minimumDistance) continue;
+
+        const angle = distance > 0.01
+          ? Math.atan2(dy, dx)
+          : ((sourceRank * 37 + otherRank * 19) % 360) * (Math.PI / 180);
+        const pushDistance = minimumDistance - distance + 0.5;
+        const angleOffsets = [0, 0.65, -0.65, 1.3, -1.3, 2];
+        let bestPoint = otherPoint;
+        let bestDistance = distance;
+        for (const offset of angleOffsets) {
+          const candidate = clampPosition(
+            otherRank,
+            otherPoint.x + Math.cos(angle + offset) * pushDistance,
+            otherPoint.y + Math.sin(angle + offset) * pushDistance,
+          );
+          const candidateDistance = Math.hypot(
+            candidate.x - sourcePoint.x,
+            candidate.y - sourcePoint.y,
+          );
+          if (candidateDistance > bestDistance) {
+            bestPoint = candidate;
+            bestDistance = candidateDistance;
+          }
+          if (candidateDistance >= minimumDistance) break;
+        }
+
+        if (bestDistance > distance + 0.25) {
+          moveRank(otherRank, bestPoint);
+          queue.push(otherRank);
+          continue;
+        }
+
+        if (sourceRank === draggedRank) {
+          const safeSource = clampPosition(
+            draggedRank,
+            otherPoint.x - Math.cos(angle) * minimumDistance,
+            otherPoint.y - Math.sin(angle) * minimumDistance,
+          );
+          if (Math.hypot(safeSource.x - otherPoint.x, safeSource.y - otherPoint.y) >= minimumDistance) {
+            moveRank(draggedRank, safeSource);
+            queue.push(draggedRank);
+          }
+        }
+      }
+    }
+
+    return next;
+  };
+
   const handlePointerDown = (event: PointerEvent<HTMLButtonElement>, coin: MarketMovementCoin) => {
     if (event.button !== 0) return;
     const layout = bubbleLayoutsByRank.get(coin.rank);
     if (!layout) return;
     event.currentTarget.setPointerCapture(event.pointerId);
-    const current = positions[coin.rank] ?? { x: layout.x, y: layout.y };
+    const fieldRect = fieldRef.current?.getBoundingClientRect();
+    const visualPositions: Record<number, BubblePosition> = {};
+    if (fieldRect && fieldRef.current) {
+      fieldRef.current.querySelectorAll<HTMLElement>('.bubble-anchor[data-rank]').forEach(anchor => {
+        const rank = Number(anchor.dataset.rank);
+        const rect = anchor.getBoundingClientRect();
+        if (Number.isFinite(rank)) {
+          visualPositions[rank] = {
+            x: rect.left - fieldRect.left + rect.width / 2,
+            y: rect.top - fieldRect.top + rect.height / 2,
+          };
+        }
+      });
+    }
+    const current = visualPositions[coin.rank] ?? positions[coin.rank] ?? { x: layout.x, y: layout.y };
+    setPositions(visualPositions);
     setDraggingRank(coin.rank);
     dragRef.current = {
       pointerId: event.pointerId,
@@ -307,7 +442,7 @@ function BubbleMode({ coins, range, liquidations, marketLoading, liquidationsLoa
     if (!drag.moved) return;
     if (!fieldSize.width || !fieldSize.height) return;
     const point = clampPosition(drag.rank, drag.origin.x + dx, drag.origin.y + dy);
-    setPositions(current => ({ ...current, [drag.rank]: point }));
+    setPositions(current => pushFromBubble(current, drag.rank, point));
     const now = performance.now();
     const elapsed = Math.max(1, now - drag.lastAt);
     drag.velocityX = (event.clientX - drag.lastX) / elapsed;
@@ -330,7 +465,7 @@ function BubbleMode({ coins, range, liquidations, marketLoading, liquidationsLoa
     const magnitude = Math.hypot(vx, vy) || 1;
     const current = positions[coin.rank] ?? bubbleLayoutsByRank.get(coin.rank) ?? drag.origin;
     const target = clampPosition(coin.rank, current.x + (vx / magnitude) * distance, current.y + (vy / magnitude) * distance);
-    setPositions(currentPositions => ({ ...currentPositions, [coin.rank]: target }));
+    setPositions(currentPositions => pushFromBubble(currentPositions, coin.rank, target));
     suppressClickUntilRef.current = performance.now() + 300;
   };
 
@@ -473,7 +608,7 @@ function BubbleMode({ coins, range, liquidations, marketLoading, liquidationsLoa
             </div>
           ) : (
             <div ref={fieldRef} className="bubble-field-scroll" role="region" aria-label={`Карта ${visibleCoins.length} активов`}>
-              <div className="bubble-field">
+              <div className={`bubble-field${draggingRank !== null ? ' is-dragging' : ''}`}>
                 <span className="bubble-field-glow" />
                 {bubbleLayouts.map(layout => {
                   const { coin, size } = layout;
@@ -493,9 +628,9 @@ function BubbleMode({ coins, range, liquidations, marketLoading, liquidationsLoa
                     width: size,
                     height: size,
                     '--drift-a': `translate(${layout.driftX}px, ${layout.driftY}px)`,
-                    '--drift-b': `translate(${-layout.driftY}px, ${layout.driftX}px)`,
-                    '--drift-c': `translate(${-layout.driftX}px, ${-layout.driftY}px)`,
-                    '--drift-d': `translate(${layout.driftY}px, ${-layout.driftX}px)`,
+                    '--drift-b': `translate(${-layout.driftX * 0.7}px, ${layout.driftY * 0.35}px)`,
+                    '--drift-c': `translate(${layout.driftX * 0.25}px, ${-layout.driftY}px)`,
+                    '--drift-d': `translate(${-layout.driftX * 0.55}px, ${-layout.driftY * 0.5}px)`,
                     '--drift-duration': `${layout.duration}s`,
                     '--drift-delay': `${layout.delay}s`,
                     '--bubble-edge-opacity': `${0.16 + layout.intensity * 0.78}`,
@@ -505,6 +640,7 @@ function BubbleMode({ coins, range, liquidations, marketLoading, liquidationsLoa
                     <div
                       key={`${coin.symbol}-${coin.rank}`}
                       className={`bubble-anchor${draggingRank === coin.rank ? ' is-dragging' : ''}`}
+                      data-rank={coin.rank}
                       style={motionStyle}
                     >
                       <button
