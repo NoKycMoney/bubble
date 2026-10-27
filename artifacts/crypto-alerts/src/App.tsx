@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { QueryClient, QueryClientProvider, useQueryClient } from '@tanstack/react-query';
-import { Activity, ArrowDownRight, ArrowUpRight, Bell, Check, ChevronDown, CircleAlert, Clock3, Coins, RefreshCw, Send, ShieldCheck, SlidersHorizontal, TrendingUp, Wifi } from 'lucide-react';
+import { Activity, ArrowDownRight, ArrowUpRight, Bell, Check, ChevronDown, CircleAlert, Clock3, Coins, RefreshCw, Send, ShieldCheck, SlidersHorizontal, TrendingUp } from 'lucide-react';
 import { Alert, AlertSettings } from '@workspace/api-client-react';
 import BubbleMode from '@/components/BubbleMode';
 import {
@@ -244,21 +244,8 @@ function AppHome() {
               {draft.updatedAt && <p className="settings-updated">Последнее изменение: {relative(draft.updatedAt)}</p>}
             </div>}
           </section>
-          <section className="telegram-card rise-in">
-            <div className="telegram-top"><div className="telegram-symbol"><img src="/cryptobubbl-logo.webp" alt="" /></div><span className={`telegram-state ${connected ? 'connected' : ''}`}><span />{connected ? 'ПОДКЛЮЧЁН' : 'НЕ ПОДКЛЮЧЁН'}</span></div>
-            <h3>Один сигнал.<br />Два места.</h3>
-            <p>{connected ? `Бот @${telegram.data?.botUsername || BOT_USERNAME} получает те же отчёты, что и приложение.` : `Статус подключения @${BOT_USERNAME} и мини-приложения отображается здесь.`}</p>
-            <div className="telegram-divider" />
-            <div className="telegram-detail"><span><Wifi size={14} /> Telegram-бот</span><b>{telegram.isLoading ? 'проверка' : connected ? 'на связи' : 'нет связи'}</b></div>
-            <div className="telegram-detail"><span><Activity size={14} /> Mini App</span><b>{telegram.data?.miniAppConfigured ? 'настроено' : telegram.isLoading ? 'проверка' : 'не настроено'}</b></div>
-            {!connected && <div className="telegram-note"><CircleAlert size={14} />
-              <>Сначала запустите бота: <a href={`https://t.me/${telegram.data?.botUsername || BOT_USERNAME}?start=app`} target="_blank" rel="noreferrer">открыть @{telegram.data?.botUsername || BOT_USERNAME}</a></>
-            </div>}
-          </section>
-          <div className="trust-note"><ShieldCheck size={15} /><span>Только рыночные данные и ваши правила.<br />Без лишнего шума.</span></div>
         </aside>
       </section>
-      <footer className="page-footer"><span>КРИПТОРАДАР <i /> MARKET MONITOR</span><span>Сигналы могут запаздывать и не являются финансовой рекомендацией.</span></footer>
     </main>
   </div>;
 }
