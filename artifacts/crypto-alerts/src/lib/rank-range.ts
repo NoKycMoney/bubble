@@ -1,4 +1,4 @@
-export const RANK_RANGES = [100, 200, 300, 500, 1000] as const;
+export const RANK_RANGES = [100, 200, 300, 400, 1000] as const;
 export type RankRange = typeof RANK_RANGES[number];
 
 export function getRankRangeBounds(range: number) {
@@ -12,6 +12,11 @@ export function getRankRangeBounds(range: number) {
 }
 
 export function rankRangeLabel(range: number) {
+  if (range === 1000) return '400-500+';
   const { start, end } = getRankRangeBounds(range);
   return `${start}–${end}`;
+}
+
+export function rankRangeOptionLabel(range: number) {
+  return range === 1000 ? '500+' : String(range);
 }

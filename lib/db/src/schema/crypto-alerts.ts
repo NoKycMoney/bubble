@@ -5,6 +5,7 @@ import { z } from "zod/v4";
 export const alertSettingsTable = pgTable("crypto_alert_settings", {
   telegramUserId: text("telegram_user_id").primaryKey(),
   rankLimit: integer("rank_limit").notNull().default(100),
+  changePeriod: text("change_period").notNull().default("1d"),
   changeThresholdPct: real("change_threshold_pct").notNull().default(10),
   minLiquidationUsd: real("min_liquidation_usd").notNull().default(1_000_000),
   watchPrice: boolean("watch_price").notNull().default(true),
@@ -34,6 +35,7 @@ export const cryptoAlertsTable = pgTable(
     rank: integer("rank"),
     priceUsd: real("price_usd"),
     changePct: real("change_pct"),
+    changePeriod: text("change_period"),
     notionalUsd: real("notional_usd"),
     direction: text("direction"),
     occurredAt: timestamp("occurred_at", { withTimezone: true }).notNull(),

@@ -601,7 +601,7 @@ function BubbleMode({ coins, range, liquidations, marketLoading, liquidationsLoa
               <p>
                 {movementLoading
                   ? period === '4h'
-                    ? 'Получаем минутные свечи Binance. Для монет без торговой пары будет нейтральный шарик.'
+                    ? 'Получаем свечи активных USDT-M perpetual-контрактов Binance.'
                     : 'Получаем реальные изменения монет за выбранный период.'
                   : movementHasError
                     ? 'Проверьте соединение и попробуйте ещё раз.'

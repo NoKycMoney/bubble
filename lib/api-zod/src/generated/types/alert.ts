@@ -5,6 +5,7 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
+import type { AlertChangePeriod } from './alertChangePeriod';
 import type { AlertKind } from './alertKind';
 
 export interface Alert {
@@ -18,6 +19,8 @@ export interface Alert {
   priceUsd?: number | null;
   /** @nullable */
   changePct?: number | null;
+  /** @nullable */
+  changePeriod: AlertChangePeriod;
   /** @nullable */
   notionalUsd?: number | null;
   /** @nullable */

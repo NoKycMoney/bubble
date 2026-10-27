@@ -5,10 +5,12 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
+import type { AlertSettingsInputChangePeriod } from './alertSettingsInputChangePeriod';
 import type { AlertSettingsInputRankLimit } from './alertSettingsInputRankLimit';
 
 export interface AlertSettingsInput {
   rankLimit: AlertSettingsInputRankLimit;
+  changePeriod: AlertSettingsInputChangePeriod;
   /**
      * @minimum 0.1
      * @maximum 100

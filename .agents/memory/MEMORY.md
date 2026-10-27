@@ -1,0 +1,1 @@
+- [Crypto market scope](crypto-market-scope.md) — use Binance USDT-M futures; label the combined final range button “500+” while showing its span as “400-500+”.

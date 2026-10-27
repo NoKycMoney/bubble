@@ -45,12 +45,27 @@ interface CoinPaprikaTicker {
     USD?: {
       price?: number;
       market_cap?: number;
-      percent_change_15m?: number | null;
-      percent_change_1h?: number | null;
-      percent_change_24h?: number | null;
-      percent_change_7d?: number | null;
     };
   };
+}
+
+interface BinanceExchangeSymbol {
+  symbol: string;
+  baseAsset: string;
+  quoteAsset: string;
+  contractType: string;
+  status: string;
+}
+
+interface BinanceDailyTicker {
+  symbol: string;
+  priceChangePercent: string;
+  lastPrice: string;
+}
+
+interface BinanceDailyMarketData {
+  priceUsd: number;
+  change24h: number;
 }
 
 interface MarketCache {
@@ -61,22 +76,40 @@ interface MarketCache {
 
 let cache: MarketCache | null = null;
 let pendingFetch: Promise<MarketCache> | null = null;
+let binanceFuturesSymbolsCache: { value: Set<string>; fetchedAt: number } | null = null;
+let binanceFuturesSymbolsPending: Promise<Set<string>> | null = null;
+let binance24hCache: {
+  value: Map<string, BinanceDailyMarketData>;
+  fetchedAt: number;
+} | null = null;
+let binance24hPending: Promise<Map<string, BinanceDailyMarketData>> | null = null;
 const FRESH_FOR_MS = 90_000;
 const STALE_FOR_MS = 15 * 60_000;
 const HISTORY_CACHE_MS = 30_000;
 const MOVEMENT_CACHE_MS = 60_000;
-const FOUR_HOUR_CANDLE_LIMIT = 241;
-const FOUR_HOUR_REQUEST_CONCURRENCY = 24;
+const BINANCE_FUTURES_SYMBOLS_CACHE_MS = 30 * 60_000;
+const BINANCE_24H_CACHE_MS = 60_000;
+const MOVEMENT_REQUEST_CONCURRENCY = 12;
+const BINANCE_FUTURES_QUOTE_ASSET = "USDT";
 
 const historyWindows: Record<
   MarketHistoryPeriod,
   { interval: string; limit: number }
 > = {
-  "15m": { interval: "1m", limit: 15 },
-  "1h": { interval: "1m", limit: 60 },
-  "4h": { interval: "5m", limit: 48 },
-  "1d": { interval: "30m", limit: 48 },
-  "1w": { interval: "4h", limit: 42 },
+  "15m": { interval: "1m", limit: 16 },
+  "1h": { interval: "1m", limit: 61 },
+  "4h": { interval: "1m", limit: 241 },
+  "1d": { interval: "5m", limit: 289 },
+  "1w": { interval: "1h", limit: 169 },
+};
+const movementWindows: Record<
+  Exclude<MarketHistoryPeriod, "1d">,
+  { interval: string; limit: number; windowMs: number }
+> = {
+  "15m": { interval: "1m", limit: 16, windowMs: 15 * 60_000 },
+  "1h": { interval: "1m", limit: 61, windowMs: 60 * 60_000 },
+  "4h": { interval: "1m", limit: 241, windowMs: 4 * 60 * 60_000 },
+  "1w": { interval: "1h", limit: 169, windowMs: 7 * 24 * 60 * 60_000 },
 };
 const historyCache = new Map<
   string,
@@ -159,47 +192,153 @@ async function getMarketCache(limit: number): Promise<MarketCache> {
   return pendingFetch;
 }
 
+async function getBinanceFuturesSymbols(): Promise<Set<string>> {
+  if (
+    binanceFuturesSymbolsCache &&
+    Date.now() - binanceFuturesSymbolsCache.fetchedAt < BINANCE_FUTURES_SYMBOLS_CACHE_MS
+  ) {
+    return binanceFuturesSymbolsCache.value;
+  }
+  if (binanceFuturesSymbolsPending) return binanceFuturesSymbolsPending;
+
+  binanceFuturesSymbolsPending = (async () => {
+    const response = await fetch("https://fapi.binance.com/fapi/v1/exchangeInfo", {
+      headers: { accept: "application/json" },
+      signal: AbortSignal.timeout(25_000),
+    });
+    if (!response.ok) {
+      throw new Error(`Binance Futures exchangeInfo returned HTTP ${response.status}`);
+    }
+    const payload: unknown = await response.json();
+    if (
+      !payload ||
+      typeof payload !== "object" ||
+      !("symbols" in payload) ||
+      !Array.isArray(payload.symbols)
+    ) {
+      throw new Error("Binance Futures returned an unexpected exchangeInfo response");
+    }
+    const symbols = new Set(
+      (payload.symbols as BinanceExchangeSymbol[])
+        .filter(
+          (item) =>
+            item.status === "TRADING" &&
+            item.contractType === "PERPETUAL" &&
+            item.quoteAsset === BINANCE_FUTURES_QUOTE_ASSET,
+        )
+        .map((item) => item.symbol),
+    );
+    binanceFuturesSymbolsCache = { value: symbols, fetchedAt: Date.now() };
+    return symbols;
+  })().finally(() => {
+    binanceFuturesSymbolsPending = null;
+  });
+  return binanceFuturesSymbolsPending;
+}
+
+async function getBinance24hChanges(): Promise<Map<string, BinanceDailyMarketData>> {
+  if (binance24hCache && Date.now() - binance24hCache.fetchedAt < BINANCE_24H_CACHE_MS) {
+    return binance24hCache.value;
+  }
+  if (binance24hPending) return binance24hPending;
+
+  binance24hPending = (async () => {
+    const response = await fetch("https://fapi.binance.com/fapi/v1/ticker/24hr", {
+      headers: { accept: "application/json" },
+      signal: AbortSignal.timeout(25_000),
+    });
+    if (!response.ok) {
+      throw new Error(`Binance Futures 24-hour ticker returned HTTP ${response.status}`);
+    }
+    const payload: unknown = await response.json();
+    if (!Array.isArray(payload)) {
+      throw new Error("Binance Futures returned an unexpected 24-hour ticker response");
+    }
+    const marketData = new Map<string, BinanceDailyMarketData>();
+    for (const item of payload as BinanceDailyTicker[]) {
+      const change = Number(item.priceChangePercent);
+      const price = Number(item.lastPrice);
+      if (
+        typeof item.symbol === "string" &&
+        Number.isFinite(change) &&
+        Number.isFinite(price) &&
+        price > 0
+      ) {
+        marketData.set(item.symbol, { priceUsd: price, change24h: change });
+      }
+    }
+    binance24hCache = { value: marketData, fetchedAt: Date.now() };
+    return marketData;
+  })().finally(() => {
+    binance24hPending = null;
+  });
+  return binance24hPending;
+}
+
+function getBinanceFuturesSymbol(
+  ticker: CoinPaprikaTicker,
+  availableSymbols: ReadonlySet<string>,
+): string | null {
+  const base = ticker.symbol.toUpperCase();
+  const candidates = [base, ...(symbolAliases[base] ?? [])];
+  for (const candidate of candidates) {
+    const symbol = `${candidate}${BINANCE_FUTURES_QUOTE_ASSET}`;
+    if (availableSymbols.has(symbol)) return symbol;
+  }
+  return null;
+}
+
 export async function getMarketCoins(limit: number): Promise<{
   range: number;
   updatedAt: string;
   coins: MarketCoin[];
 }> {
-  const snapshot = await getMarketCache(limit);
-  const coins = snapshot.coins
-    .filter(
-      (coin) =>
-        Number.isInteger(coin.rank) &&
-        coin.rank > 0 &&
-        coin.rank <= limit &&
-        Number.isFinite(coin.quotes?.USD?.price) &&
-        Number.isFinite(coin.quotes?.USD?.market_cap),
-    )
-    .sort((a, b) => a.rank - b.rank)
-    .map((coin) => ({
-      symbol: coin.symbol.toUpperCase(),
-      name: coin.name,
-      rank: coin.rank,
-      priceUsd: coin.quotes!.USD!.price!,
-      change24h: coin.quotes!.USD!.percent_change_24h ?? 0,
-      marketCapUsd: coin.quotes!.USD!.market_cap!,
-      image: `https://static.coinpaprika.com/coin/${encodeURIComponent(coin.id)}/logo.png`,
-    }));
+  const [snapshot, futuresSymbols, dailyChanges] = await Promise.all([
+    getMarketCache(limit),
+    getBinanceFuturesSymbols(),
+    getBinance24hChanges(),
+  ]);
+  const coins = snapshot.coins.flatMap((coin) => {
+    if (
+      !Number.isInteger(coin.rank) ||
+      coin.rank <= 0 ||
+      coin.rank > limit ||
+      !Number.isFinite(coin.quotes?.USD?.price) ||
+      !Number.isFinite(coin.quotes?.USD?.market_cap)
+    ) {
+      return [];
+    }
+    const futuresSymbol = getBinanceFuturesSymbol(coin, futuresSymbols);
+    const futuresMarketData = futuresSymbol ? dailyChanges.get(futuresSymbol) : undefined;
+    if (!futuresMarketData) return [];
+    return [
+      mapTickerToMarketCoin(
+        coin,
+        futuresMarketData.change24h,
+        futuresMarketData.priceUsd,
+      ),
+    ];
+  }).sort((a, b) => a.rank - b.rank);
 
   return {
     range: limit,
-    updatedAt: new Date(snapshot.fetchedAt).toISOString(),
+    updatedAt: new Date().toISOString(),
     coins,
   };
 }
 
-function mapTickerToMarketCoin(coin: CoinPaprikaTicker): MarketCoin {
+function mapTickerToMarketCoin(
+  coin: CoinPaprikaTicker,
+  change24h: number,
+  priceUsd = coin.quotes?.USD?.price ?? 0,
+): MarketCoin {
   const quote = coin.quotes?.USD;
   return {
     symbol: coin.symbol.toUpperCase(),
     name: coin.name,
     rank: coin.rank,
-    priceUsd: quote?.price ?? 0,
-    change24h: quote?.percent_change_24h ?? 0,
+    priceUsd,
+    change24h,
     marketCapUsd: quote?.market_cap ?? 0,
     image: `https://static.coinpaprika.com/coin/${encodeURIComponent(coin.id)}/logo.png`,
   };
@@ -209,64 +348,42 @@ async function fetchBinanceCandles(
   ticker: CoinPaprikaTicker,
   interval: string,
   limit: number,
+  availableSymbols: ReadonlySet<string>,
   timeoutMs = 15_000,
-): Promise<{ quoteAsset: "USDT" | "USDC"; points: MarketHistoryPoint[] } | null> {
-  const symbol = ticker.symbol.toUpperCase();
-  const bases = [symbol, ...(symbolAliases[symbol] ?? [])];
+): Promise<{ quoteAsset: "USDT"; points: MarketHistoryPoint[] } | null> {
+  const symbol = getBinanceFuturesSymbol(ticker, availableSymbols);
+  if (!symbol) return null;
 
-  for (const base of bases) {
-    for (const quoteAsset of ["USDT", "USDC"] as const) {
-      const url = new URL("https://api.binance.com/api/v3/klines");
-      url.search = new URLSearchParams({
-        symbol: `${base}${quoteAsset}`,
-        interval,
-        limit: String(limit),
-      }).toString();
-      const response = await fetch(url, {
-        headers: { accept: "application/json" },
-        signal: AbortSignal.timeout(timeoutMs),
-      });
+  const url = new URL("https://fapi.binance.com/fapi/v1/klines");
+  url.search = new URLSearchParams({
+    symbol,
+    interval,
+    limit: String(limit),
+  }).toString();
+  const response = await fetch(url, {
+    headers: { accept: "application/json" },
+    signal: AbortSignal.timeout(timeoutMs),
+  });
 
-      if (response.status === 400) continue;
-      if (!response.ok) {
-        throw new Error(`Binance returned HTTP ${response.status}`);
-      }
-
-      const payload: unknown = await response.json();
-      if (!Array.isArray(payload)) {
-        throw new Error("Binance returned an unexpected candle response");
-      }
-      const points = payload.flatMap((row: unknown) => {
-        if (!Array.isArray(row) || row.length < 5) return [];
-        const timestamp = Number(row[0]);
-        const priceUsd = Number(row[4]);
-        if (!Number.isFinite(timestamp) || !Number.isFinite(priceUsd)) {
-          return [];
-        }
-        return [{ timestamp: new Date(timestamp).toISOString(), priceUsd }];
-      });
-      if (points.length > 0) return { quoteAsset, points };
-    }
+  if (response.status === 400) return null;
+  if (!response.ok) {
+    throw new Error(`Binance Futures returned HTTP ${response.status}`);
   }
 
-  return null;
-}
-
-function changeForTickerPeriod(
-  ticker: CoinPaprikaTicker,
-  period: MarketHistoryPeriod,
-): number | null {
-  const quote = ticker.quotes?.USD;
-  const change = period === "15m"
-    ? quote?.percent_change_15m
-    : period === "1h"
-      ? quote?.percent_change_1h
-      : period === "1d"
-        ? quote?.percent_change_24h
-        : period === "1w"
-          ? quote?.percent_change_7d
-          : null;
-  return Number.isFinite(change) ? change! : null;
+  const payload: unknown = await response.json();
+  if (!Array.isArray(payload)) {
+    throw new Error("Binance Futures returned an unexpected candle response");
+  }
+  const points = payload.flatMap((row: unknown) => {
+    if (!Array.isArray(row) || row.length < 5) return [];
+    const timestamp = Number(row[0]);
+    const priceUsd = Number(row[4]);
+    if (!Number.isFinite(timestamp) || !Number.isFinite(priceUsd)) {
+      return [];
+    }
+    return [{ timestamp: new Date(timestamp).toISOString(), priceUsd }];
+  });
+  return points.length > 0 ? { quoteAsset: "USDT", points } : null;
 }
 
 async function mapWithConcurrency<T, R>(
@@ -301,57 +418,66 @@ export async function getMarketCoinMovements(
   if (inFlight) return inFlight;
 
   const pending = (async () => {
-    const snapshot = await getMarketCache(range);
-    const tickers = snapshot.coins
-      .filter(
-        (coin) =>
-          Number.isInteger(coin.rank) &&
-          coin.rank > 0 &&
-          coin.rank <= range &&
-          Number.isFinite(coin.quotes?.USD?.price) &&
-          Number.isFinite(coin.quotes?.USD?.market_cap),
-      )
-      .sort((a, b) => a.rank - b.rank);
+    const [snapshot, futuresSymbols, dailyChanges] = await Promise.all([
+      getMarketCache(range),
+      getBinanceFuturesSymbols(),
+      getBinance24hChanges(),
+    ]);
+    const tickers = snapshot.coins.flatMap((ticker) => {
+      if (
+        !Number.isInteger(ticker.rank) ||
+        ticker.rank <= 0 ||
+        ticker.rank > range ||
+        !Number.isFinite(ticker.quotes?.USD?.price) ||
+        !Number.isFinite(ticker.quotes?.USD?.market_cap)
+      ) {
+        return [];
+      }
+      const futuresSymbol = getBinanceFuturesSymbol(ticker, futuresSymbols);
+      const futuresMarketData = futuresSymbol ? dailyChanges.get(futuresSymbol) : undefined;
+      return futuresMarketData
+        ? [{ ticker, marketData: futuresMarketData }]
+        : [];
+    }).sort((a, b) => a.ticker.rank - b.ticker.rank);
 
-    const fourHourChanges = period === "4h"
-      ? await mapWithConcurrency(
+    const periodChanges = period === "1d"
+      ? tickers.map(({ marketData }) => marketData.change24h)
+      : await mapWithConcurrency(
           tickers,
-          FOUR_HOUR_REQUEST_CONCURRENCY,
-          async (ticker) => {
+          MOVEMENT_REQUEST_CONCURRENCY,
+          async ({ ticker }) => {
+            const window = movementWindows[period];
             const candles = await fetchBinanceCandles(
               ticker,
-              "1m",
-              FOUR_HOUR_CANDLE_LIMIT,
+              window.interval,
+              window.limit,
+              futuresSymbols,
               8_000,
             );
-            if (!candles || candles.points.length < FOUR_HOUR_CANDLE_LIMIT) {
-              return null;
-            }
-            const first = candles.points[0];
-            const last = candles.points[candles.points.length - 1];
+            if (!candles || candles.points.length < window.limit) return null;
+            const points = candles.points.slice(-window.limit);
+            const first = points[0];
+            const last = points[points.length - 1];
             const elapsed = Date.parse(last.timestamp) - Date.parse(first.timestamp);
             if (
               !Number.isFinite(elapsed) ||
-              elapsed < 4 * 60 * 60 * 1000 ||
+              elapsed < window.windowMs ||
               first.priceUsd <= 0
             ) {
               return null;
             }
             return ((last.priceUsd / first.priceUsd) - 1) * 100;
           },
-        )
-      : [];
+        );
 
-    const coins = tickers.map((ticker, index) => ({
-      ...mapTickerToMarketCoin(ticker),
-      changePct: period === "4h"
-        ? fourHourChanges[index]
-        : changeForTickerPeriod(ticker, period),
+    const coins = tickers.map(({ ticker, marketData }, index) => ({
+      ...mapTickerToMarketCoin(ticker, marketData.change24h, marketData.priceUsd),
+      changePct: periodChanges[index],
     }));
     return {
       range,
       period,
-      updatedAt: new Date(snapshot.fetchedAt).toISOString(),
+      updatedAt: new Date().toISOString(),
       coins,
     };
   })();
@@ -380,11 +506,15 @@ export async function getMarketCoinHistory(
     return cached.value;
   }
 
-  const snapshot = await getMarketCache(1000);
+  const [snapshot, futuresSymbols] = await Promise.all([
+    getMarketCache(1000),
+    getBinanceFuturesSymbols(),
+  ]);
   const ticker = snapshot.coins.find((coin) => coin.rank === rank);
   const quote = ticker?.quotes?.USD;
   if (
     !ticker ||
+    !getBinanceFuturesSymbol(ticker, futuresSymbols) ||
     !Number.isFinite(quote?.price) ||
     !Number.isFinite(quote?.market_cap)
   ) {
@@ -394,10 +524,10 @@ export async function getMarketCoinHistory(
   }
 
   const { interval, limit } = historyWindows[period];
-  const candleData = await fetchBinanceCandles(ticker, interval, limit);
+  const candleData = await fetchBinanceCandles(ticker, interval, limit, futuresSymbols);
   if (!candleData) {
     throw new MarketHistoryUnavailableError(
-      "Для этой монеты не найдена поддерживаемая пара Binance Spot.",
+      "Для этой монеты не найден активный USDT-M perpetual-контракт Binance.",
     );
   }
 
@@ -406,7 +536,7 @@ export async function getMarketCoinHistory(
     symbol: ticker.symbol.toUpperCase(),
     name: ticker.name,
     period,
-    exchange: "Binance Spot",
+    exchange: "Binance USDⓈ-M Futures",
     quoteAsset: candleData.quoteAsset,
     points: candleData.points,
   };
@@ -421,6 +551,10 @@ export async function getMarketCoinHistory(
 export function clearMarketCacheForTests(): void {
   cache = null;
   pendingFetch = null;
+  binanceFuturesSymbolsCache = null;
+  binanceFuturesSymbolsPending = null;
+  binance24hCache = null;
+  binance24hPending = null;
   historyCache.clear();
   movementCache.clear();
   movementPending.clear();

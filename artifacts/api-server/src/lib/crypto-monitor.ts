@@ -6,8 +6,8 @@ import {
   db,
   telegramChatsTable,
 } from "@workspace/db";
-import type { MarketCoin } from "./market-data";
-import { getMarketCoins } from "./market-data";
+import type { MarketCoin, MarketHistoryPeriod } from "./market-data";
+import { getMarketCoinMovements, getMarketCoins } from "./market-data";
 import { logger } from "./logger";
 import { sendTelegramText } from "./telegram";
 
@@ -30,6 +30,14 @@ let scanInProgress = false;
 let socket: WebSocket | null = null;
 let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
 
+const periodLabels: Record<MarketHistoryPeriod, string> = {
+  "15m": "15 мин",
+  "1h": "1 час",
+  "4h": "4 часа",
+  "1d": "1 день",
+  "1w": "7 дней",
+};
+
 function reportText(alert: {
   kind: "price" | "liquidation";
   symbol: string;
@@ -37,6 +45,7 @@ function reportText(alert: {
   rank: number | null;
   priceUsd: number | null;
   changePct: number | null;
+  changePeriod: MarketHistoryPeriod | null;
   notionalUsd: number | null;
   direction: string | null;
 }): string {
@@ -48,7 +57,8 @@ function reportText(alert: {
       alert.priceUsd === null
         ? ""
         : `Цена: $${alert.priceUsd.toLocaleString("en-US", { maximumFractionDigits: 8 })}\n`;
-    return `Движение цены\n${alert.name} (${alert.symbol}) · ${signedChange} за 24 ч\n${rankLine}${price}Crypto Alerts`;
+    const period = periodLabels[alert.changePeriod ?? "1d"];
+    return `Движение цены\n${alert.name} (${alert.symbol}) · ${signedChange} за ${period}\n${rankLine}${price}Crypto Alerts`;
   }
 
   const amount =
@@ -64,6 +74,7 @@ async function saveAlert(input: {
   kind: "price" | "liquidation";
   coin: MarketCoin;
   changePct?: number;
+  changePeriod?: MarketHistoryPeriod;
   notionalUsd?: number;
   direction?: string;
   occurredAt: Date;
@@ -80,6 +91,7 @@ async function saveAlert(input: {
       rank: input.coin.rank,
       priceUsd: input.coin.priceUsd,
       changePct: input.changePct ?? null,
+      changePeriod: input.changePeriod ?? null,
       notionalUsd: input.notionalUsd ?? null,
       direction: input.direction ?? null,
       occurredAt: input.occurredAt,
@@ -105,6 +117,7 @@ async function saveAlert(input: {
       rank: input.coin.rank,
       priceUsd: input.coin.priceUsd,
       changePct: input.changePct ?? null,
+      changePeriod: input.changePeriod ?? null,
       notionalUsd: input.notionalUsd ?? null,
       direction: input.direction ?? null,
     }),
@@ -124,25 +137,39 @@ async function scanPriceMoves(): Promise<void> {
     const settings = await db.select().from(alertSettingsTable);
     if (settings.length === 0) return;
 
-    const maxRank = Math.max(...settings.map((item) => item.rankLimit));
-    const snapshot = await getMarketCoins(maxRank);
+    const priceRules = settings.filter((item) => item.watchPrice);
+    if (priceRules.length === 0) return;
+
+    const maxRank = Math.max(...priceRules.map((item) => item.rankLimit));
+    const periods = [...new Set(priceRules.map((item) => item.changePeriod as MarketHistoryPeriod))];
+    const snapshots = new Map<MarketHistoryPeriod, Awaited<ReturnType<typeof getMarketCoinMovements>>>();
+    await Promise.all(
+      periods.map(async (period) => {
+        snapshots.set(period, await getMarketCoinMovements(maxRank, period));
+      }),
+    );
     const dayKey = new Date().toISOString().slice(0, 10);
 
-    for (const rule of settings) {
+    for (const rule of priceRules) {
       if (!rule.watchPrice) continue;
+      const period = rule.changePeriod as MarketHistoryPeriod;
+      const snapshot = snapshots.get(period);
+      if (!snapshot) continue;
       for (const coin of snapshot.coins) {
         if (
           coin.rank > rule.rankLimit ||
-          Math.abs(coin.change24h) < rule.changeThresholdPct
+          coin.changePct === null ||
+          Math.abs(coin.changePct) < rule.changeThresholdPct
         ) {
           continue;
         }
         await saveAlert({
           telegramUserId: rule.telegramUserId,
-          dedupeKey: `price:${coin.symbol}:${dayKey}`,
+          dedupeKey: `price:${period}:${coin.symbol}:${dayKey}`,
           kind: "price",
           coin,
-          changePct: coin.change24h,
+          changePct: coin.changePct,
+          changePeriod: period,
           occurredAt: new Date(),
         });
       }

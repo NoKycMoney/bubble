@@ -26,6 +26,7 @@ export const MarketSnapshotRange = {
   NUMBER_100: 100,
   NUMBER_200: 200,
   NUMBER_300: 300,
+  NUMBER_400: 400,
   NUMBER_500: 500,
   NUMBER_1000: 1000,
 } as const;
@@ -55,6 +56,7 @@ export const MarketMovementSnapshotRange = {
   NUMBER_100: 100,
   NUMBER_200: 200,
   NUMBER_300: 300,
+  NUMBER_400: 400,
   NUMBER_500: 500,
   NUMBER_1000: 1000,
 } as const;
@@ -119,6 +121,20 @@ export const AlertKind = {
   liquidation: 'liquidation',
 } as const;
 
+/**
+ * @nullable
+ */
+export type AlertChangePeriod = typeof AlertChangePeriod[keyof typeof AlertChangePeriod] | null;
+
+
+export const AlertChangePeriod = {
+  '15m': '15m',
+  '1h': '1h',
+  '4h': '4h',
+  '1d': '1d',
+  '1w': '1w',
+} as const;
+
 export interface Alert {
   id: string;
   kind: AlertKind;
@@ -130,6 +146,8 @@ export interface Alert {
   priceUsd?: number | null;
   /** @nullable */
   changePct?: number | null;
+  /** @nullable */
+  changePeriod: AlertChangePeriod;
   /** @nullable */
   notionalUsd?: number | null;
   /** @nullable */
@@ -154,12 +172,25 @@ export const AlertSettingsRankLimit = {
   NUMBER_100: 100,
   NUMBER_200: 200,
   NUMBER_300: 300,
+  NUMBER_400: 400,
   NUMBER_500: 500,
   NUMBER_1000: 1000,
 } as const;
 
+export type AlertSettingsChangePeriod = typeof AlertSettingsChangePeriod[keyof typeof AlertSettingsChangePeriod];
+
+
+export const AlertSettingsChangePeriod = {
+  '15m': '15m',
+  '1h': '1h',
+  '4h': '4h',
+  '1d': '1d',
+  '1w': '1w',
+} as const;
+
 export interface AlertSettings {
   rankLimit: AlertSettingsRankLimit;
+  changePeriod: AlertSettingsChangePeriod;
   /**
      * @minimum 0.1
      * @maximum 100
@@ -179,12 +210,25 @@ export const AlertSettingsInputRankLimit = {
   NUMBER_100: 100,
   NUMBER_200: 200,
   NUMBER_300: 300,
+  NUMBER_400: 400,
   NUMBER_500: 500,
   NUMBER_1000: 1000,
 } as const;
 
+export type AlertSettingsInputChangePeriod = typeof AlertSettingsInputChangePeriod[keyof typeof AlertSettingsInputChangePeriod];
+
+
+export const AlertSettingsInputChangePeriod = {
+  '15m': '15m',
+  '1h': '1h',
+  '4h': '4h',
+  '1d': '1d',
+  '1w': '1w',
+} as const;
+
 export interface AlertSettingsInput {
   rankLimit: AlertSettingsInputRankLimit;
+  changePeriod: AlertSettingsInputChangePeriod;
   /**
      * @minimum 0.1
      * @maximum 100
@@ -214,6 +258,7 @@ export const GetMarketCoinsRange = {
   NUMBER_100: 100,
   NUMBER_200: 200,
   NUMBER_300: 300,
+  NUMBER_400: 400,
   NUMBER_500: 500,
   NUMBER_1000: 1000,
 } as const;
@@ -230,6 +275,7 @@ export const GetMarketCoinMovementsRange = {
   NUMBER_100: 100,
   NUMBER_200: 200,
   NUMBER_300: 300,
+  NUMBER_400: 400,
   NUMBER_500: 500,
   NUMBER_1000: 1000,
 } as const;

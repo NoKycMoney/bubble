@@ -21,11 +21,11 @@ export const HealthCheckResponse = zod.object({
  * @summary Get ranked cryptocurrency prices
  */
 export const GetMarketCoinsQueryParams = zod.object({
-  "range": zod.union([zod.literal(100),zod.literal(200),zod.literal(300),zod.literal(500),zod.literal(1000)])
+  "range": zod.union([zod.literal(100),zod.literal(200),zod.literal(300),zod.literal(400),zod.literal(500),zod.literal(1000)])
 })
 
 export const GetMarketCoinsResponse = zod.object({
-  "range": zod.union([zod.literal(100),zod.literal(200),zod.literal(300),zod.literal(500),zod.literal(1000)]),
+  "range": zod.union([zod.literal(100),zod.literal(200),zod.literal(300),zod.literal(400),zod.literal(500),zod.literal(1000)]),
   "updatedAt": zod.coerce.date(),
   "coins": zod.array(zod.object({
   "symbol": zod.string(),
@@ -43,12 +43,12 @@ export const GetMarketCoinsResponse = zod.object({
  * @summary Get ranked coin changes for a selected time period
  */
 export const GetMarketCoinMovementsQueryParams = zod.object({
-  "range": zod.union([zod.literal(100),zod.literal(200),zod.literal(300),zod.literal(500),zod.literal(1000)]),
+  "range": zod.union([zod.literal(100),zod.literal(200),zod.literal(300),zod.literal(400),zod.literal(500),zod.literal(1000)]),
   "period": zod.enum(['15m', '1h', '4h', '1d', '1w'])
 })
 
 export const GetMarketCoinMovementsResponse = zod.object({
-  "range": zod.union([zod.literal(100),zod.literal(200),zod.literal(300),zod.literal(500),zod.literal(1000)]),
+  "range": zod.union([zod.literal(100),zod.literal(200),zod.literal(300),zod.literal(400),zod.literal(500),zod.literal(1000)]),
   "period": zod.enum(['15m', '1h', '4h', '1d', '1w']),
   "updatedAt": zod.coerce.date(),
   "coins": zod.array(zod.object({
@@ -123,6 +123,7 @@ export const ListAlertsResponseItem = zod.object({
   "rank": zod.number().int().nullish(),
   "priceUsd": zod.number().nullish(),
   "changePct": zod.number().nullish(),
+  "changePeriod": zod.union([zod.literal('15m'),zod.literal('1h'),zod.literal('4h'),zod.literal('1d'),zod.literal('1w'),zod.literal(null)]).nullable(),
   "notionalUsd": zod.number().nullish(),
   "direction": zod.string().nullish(),
   "occurredAt": zod.coerce.date(),
@@ -142,7 +143,8 @@ export const getAlertSettingsResponseMinLiquidationUsdMin = 1000;
 
 
 export const GetAlertSettingsResponse = zod.object({
-  "rankLimit": zod.union([zod.literal(100),zod.literal(200),zod.literal(300),zod.literal(500),zod.literal(1000)]),
+  "rankLimit": zod.union([zod.literal(100),zod.literal(200),zod.literal(300),zod.literal(400),zod.literal(500),zod.literal(1000)]),
+  "changePeriod": zod.enum(['15m', '1h', '4h', '1d', '1w']),
   "changeThresholdPct": zod.number().min(getAlertSettingsResponseChangeThresholdPctMin).max(getAlertSettingsResponseChangeThresholdPctMax),
   "minLiquidationUsd": zod.number().min(getAlertSettingsResponseMinLiquidationUsdMin),
   "watchPrice": zod.boolean(),
@@ -162,7 +164,8 @@ export const updateAlertSettingsBodyMinLiquidationUsdMin = 1000;
 
 
 export const UpdateAlertSettingsBody = zod.object({
-  "rankLimit": zod.union([zod.literal(100),zod.literal(200),zod.literal(300),zod.literal(500),zod.literal(1000)]),
+  "rankLimit": zod.union([zod.literal(100),zod.literal(200),zod.literal(300),zod.literal(400),zod.literal(500),zod.literal(1000)]),
+  "changePeriod": zod.enum(['15m', '1h', '4h', '1d', '1w']),
   "changeThresholdPct": zod.number().min(updateAlertSettingsBodyChangeThresholdPctMin).max(updateAlertSettingsBodyChangeThresholdPctMax),
   "minLiquidationUsd": zod.number().min(updateAlertSettingsBodyMinLiquidationUsdMin),
   "watchPrice": zod.boolean(),
@@ -177,7 +180,8 @@ export const updateAlertSettingsResponseMinLiquidationUsdMin = 1000;
 
 
 export const UpdateAlertSettingsResponse = zod.object({
-  "rankLimit": zod.union([zod.literal(100),zod.literal(200),zod.literal(300),zod.literal(500),zod.literal(1000)]),
+  "rankLimit": zod.union([zod.literal(100),zod.literal(200),zod.literal(300),zod.literal(400),zod.literal(500),zod.literal(1000)]),
+  "changePeriod": zod.enum(['15m', '1h', '4h', '1d', '1w']),
   "changeThresholdPct": zod.number().min(updateAlertSettingsResponseChangeThresholdPctMin).max(updateAlertSettingsResponseChangeThresholdPctMax),
   "minLiquidationUsd": zod.number().min(updateAlertSettingsResponseMinLiquidationUsdMin),
   "watchPrice": zod.boolean(),

@@ -13,6 +13,7 @@ export const MarketMovementSnapshotRange = {
   NUMBER_100: 100,
   NUMBER_200: 200,
   NUMBER_300: 300,
+  NUMBER_400: 400,
   NUMBER_500: 500,
   NUMBER_1000: 1000,
 } as const;

@@ -7,10 +7,13 @@
  */
 
 export * from './alert';
+export * from './alertChangePeriod';
 export * from './alertKind';
 export * from './alertsDashboard';
 export * from './alertSettings';
+export * from './alertSettingsChangePeriod';
 export * from './alertSettingsInput';
+export * from './alertSettingsInputChangePeriod';
 export * from './alertSettingsInputRankLimit';
 export * from './alertSettingsRankLimit';
 export * from './getMarketCoinHistoryParams';
