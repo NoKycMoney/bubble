@@ -1,9 +1,12 @@
-import { db, alertSettingsTable, telegramChatsTable } from "@workspace/db";
+import { db, pool, alertSettingsTable, telegramChatsTable } from "@workspace/db";
 import { logger } from "./logger";
 
 const token = process.env.TELEGRAM_BOT_TOKEN;
 let username: string | null = null;
 let pollingStarted = false;
+const TELEGRAM_POLLING_LOCK_NAMESPACE = 0x43525950;
+const TELEGRAM_POLLING_LOCK_ID = 1;
+type PollingLockClient = Awaited<ReturnType<typeof pool.connect>>;
 
 interface TelegramResponse<T> {
   ok: boolean;
@@ -100,16 +103,38 @@ export async function sendTelegramText(
   return Boolean(result);
 }
 
-export async function startTelegramPolling(): Promise<void> {
-  if (!token || pollingStarted) return;
-  pollingStarted = true;
+async function acquireTelegramPollingLock(): Promise<PollingLockClient> {
+  while (true) {
+    let client: PollingLockClient | undefined;
+    try {
+      client = await pool.connect();
+      const result = await client.query<{ locked: boolean }>(
+        "SELECT pg_try_advisory_lock($1, $2) AS locked",
+        [TELEGRAM_POLLING_LOCK_NAMESPACE, TELEGRAM_POLLING_LOCK_ID],
+      );
+      if (result.rows[0]?.locked) return client;
 
-  const bot = await telegramCall<TelegramBot>("getMe");
-  username = bot?.username ?? null;
-  logger.info({ botUsername: username }, "Telegram bot polling started");
+      client.release();
+      client = undefined;
+      logger.info("Telegram updates are already being polled by another API instance");
+    } catch (error) {
+      client?.release(error instanceof Error ? error : new Error("Polling lock failed"));
+      logger.warn({ err: error }, "Failed to acquire Telegram polling lock");
+    }
 
+    await new Promise((resolve) => setTimeout(resolve, 15_000));
+  }
+}
+
+async function pollTelegramUpdates(lockClient: PollingLockClient): Promise<void> {
   let offset: number | undefined;
   while (true) {
+    try {
+      await lockClient.query("SELECT 1");
+    } catch (error) {
+      throw new Error("Telegram polling lock connection was lost", { cause: error });
+    }
+
     const updates = await telegramCall<TelegramUpdate[]>(
       "getUpdates",
       {
@@ -178,5 +203,46 @@ export async function startTelegramPolling(): Promise<void> {
         );
       }
     }
+  }
+}
+
+export async function startTelegramPolling(): Promise<void> {
+  if (!token || pollingStarted) return;
+  pollingStarted = true;
+
+  const bot = await telegramCall<TelegramBot>("getMe");
+  username = bot?.username ?? null;
+  if (process.env.NODE_ENV !== "production") {
+    logger.info(
+      { botUsername: username, nodeEnv: process.env.NODE_ENV },
+      "Telegram update polling is disabled outside production",
+    );
+    return;
+  }
+
+  while (true) {
+    const lockClient = await acquireTelegramPollingLock();
+    logger.info({ botUsername: username }, "Telegram bot polling started");
+    let failure: Error | undefined;
+    try {
+      await pollTelegramUpdates(lockClient);
+    } catch (error) {
+      failure = error instanceof Error ? error : new Error("Telegram polling stopped");
+      logger.warn({ err: error }, "Telegram polling stopped; releasing polling lock");
+    } finally {
+      if (!failure) {
+        try {
+          await lockClient.query(
+            "SELECT pg_advisory_unlock($1, $2)",
+            [TELEGRAM_POLLING_LOCK_NAMESPACE, TELEGRAM_POLLING_LOCK_ID],
+          );
+        } catch (error) {
+          failure = error instanceof Error ? error : new Error("Polling unlock failed");
+        }
+      }
+      lockClient.release(failure);
+    }
+
+    await new Promise((resolve) => setTimeout(resolve, 3_000));
   }
 }
