@@ -978,6 +978,10 @@ button, input, select { font: inherit; }
 }
 
 .market-actions { display: flex; align-items: center; gap: 8px; }
+.market-live-toggle { min-width:74px;height:34px;display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:0 10px;border:1px solid rgba(119,155,133,.3);border-radius:9px;background:rgba(16,31,22,.72);color:#9ab3a3;font:700 10px var(--app-font-mono);cursor:pointer;transition:color .16s,border-color .16s,background .16s,box-shadow .16s; }
+.market-live-toggle:hover { border-color:rgba(56,214,122,.5);color:#c4f3d4;background:rgba(34,111,61,.25); }
+.market-live-toggle.running { border-color:rgba(56,214,122,.55);background:rgba(21,106,57,.32);color:#53f19e;box-shadow:0 0 16px rgba(37,218,119,.09); }
+.market-live-toggle:disabled { opacity:.46;cursor:not-allowed;box-shadow:none; }
 .bubble-mode-launch {
   display: inline-flex;
   align-items: center;
@@ -1005,6 +1009,7 @@ button, input, select { font: inherit; }
 .bubble-launch-mark i:nth-child(3) { right: 1px; bottom: 0; width: 7px; height: 7px; }
 @media (max-width: 520px) {
   .market-actions { gap: 6px; }
+  .market-live-toggle { min-width:62px;height:34px;gap:5px;padding:0 7px;font-size:9px; }
   .bubble-mode-launch { min-height: 34px; gap: 6px; padding: 0 8px; font-size: 9px; }
   .liquidation-panel { padding:17px 16px 0; }
   .liquidation-table th:first-child,.liquidation-table td:first-child { padding-left:14px; }

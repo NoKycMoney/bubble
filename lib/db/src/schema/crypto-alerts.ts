@@ -10,6 +10,7 @@ export const alertSettingsTable = pgTable("crypto_alert_settings", {
   minLiquidationUsd: real("min_liquidation_usd").notNull().default(1_000_000),
   watchPrice: boolean("watch_price").notNull().default(true),
   watchLiquidations: boolean("watch_liquidations").notNull().default(true),
+  telegramAlertsEnabled: boolean("telegram_alerts_enabled").notNull().default(false),
   updatedAt: timestamp("updated_at", { withTimezone: true })
     .notNull()
     .defaultNow()

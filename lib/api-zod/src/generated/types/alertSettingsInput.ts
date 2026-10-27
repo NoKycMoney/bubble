@@ -20,4 +20,5 @@ export interface AlertSettingsInput {
   minLiquidationUsd: number;
   watchPrice: boolean;
   watchLiquidations: boolean;
+  telegramAlertsEnabled: boolean;
 }

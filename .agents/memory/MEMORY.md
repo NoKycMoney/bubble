@@ -1,1 +1,1 @@
-- [Crypto market scope](crypto-market-scope.md) — use Binance USDT-M futures; label the combined final range button “500+” while showing its span as “400-500+”.
+- [Crypto market scope](crypto-market-scope.md) — Binance USDT-M only; “500+” means “400-500+”; Telegram start/stop controls delivery; Bubble starts off.

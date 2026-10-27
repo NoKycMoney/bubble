@@ -75,6 +75,7 @@ async function saveAlert(input: {
   coin: MarketCoin;
   changePct?: number;
   changePeriod?: MarketHistoryPeriod;
+  sendTelegram: boolean;
   notionalUsd?: number;
   direction?: string;
   occurredAt: Date;
@@ -100,6 +101,7 @@ async function saveAlert(input: {
     .returning();
 
   if (!created) return;
+  if (!input.sendTelegram) return;
 
   const [chat] = await db
     .select({ chatId: telegramChatsTable.chatId })
@@ -170,6 +172,7 @@ async function scanPriceMoves(): Promise<void> {
           coin,
           changePct: coin.changePct,
           changePeriod: period,
+          sendTelegram: rule.telegramAlertsEnabled,
           occurredAt: new Date(),
         });
       }
@@ -228,6 +231,7 @@ async function handleLiquidation(order: LiquidationOrder): Promise<void> {
       coin,
       notionalUsd,
       direction,
+      sendTelegram: rule.telegramAlertsEnabled,
       occurredAt,
     });
   }

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { QueryClient, QueryClientProvider, useQueryClient } from '@tanstack/react-query';
-import { Activity, ArrowDownRight, ArrowUpRight, Bell, Check, ChevronDown, CircleAlert, Clock3, Coins, RefreshCw, Send, ShieldCheck, SlidersHorizontal, TrendingUp } from 'lucide-react';
+import { Activity, ArrowDownRight, ArrowUpRight, Bell, Check, ChevronDown, CircleAlert, Clock3, Coins, Play, Send, ShieldCheck, SlidersHorizontal, Square, TrendingUp } from 'lucide-react';
 import { Alert, AlertSettings } from '@workspace/api-client-react';
 import type { GetMarketCoinMovementsParams, MarketCoin } from '@workspace/api-client-react';
 import BubbleMode from '@/components/BubbleMode';
@@ -63,6 +63,7 @@ const blankSettings: AlertSettings = {
   minLiquidationUsd: 100000,
   watchPrice: true,
   watchLiquidations: true,
+  telegramAlertsEnabled: false,
   updatedAt: '',
 };
 
@@ -134,7 +135,7 @@ function AppHome() {
   const [sortMode, setSortMode] = useState<ChangeSortMode>('marketCap');
   const [sortPeriod, setSortPeriod] = useState<TablePeriod>('1d');
   const [periodMenuOpen, setPeriodMenuOpen] = useState(false);
-  const market = useGetMarketCoins({ range }, { query: { refetchInterval: 90_000 } });
+  const market = useGetMarketCoins({ range }, { query: { refetchInterval: 30_000 } });
   const movementRange = range as GetMarketCoinMovementsParams['range'];
   const params15m: GetMarketCoinMovementsParams = { range: movementRange, period: '15m' };
   const params1h: GetMarketCoinMovementsParams = { range: movementRange, period: '1h' };
@@ -144,25 +145,25 @@ function AppHome() {
     enabled: !bubbleMode && sortPeriod === '15m',
     queryKey: getGetMarketCoinMovementsQueryKey(params15m),
     staleTime: 60_000,
-    refetchInterval: 90_000,
+    refetchInterval: 30_000,
   } });
   const movements1h = useGetMarketCoinMovements(params1h, { query: {
     enabled: !bubbleMode && sortPeriod === '1h',
     queryKey: getGetMarketCoinMovementsQueryKey(params1h),
     staleTime: 60_000,
-    refetchInterval: 90_000,
+    refetchInterval: 30_000,
   } });
   const movements4h = useGetMarketCoinMovements(params4h, { query: {
     enabled: !bubbleMode && sortPeriod === '4h',
     queryKey: getGetMarketCoinMovementsQueryKey(params4h),
     staleTime: 60_000,
-    refetchInterval: 90_000,
+    refetchInterval: 30_000,
   } });
   const movements1w = useGetMarketCoinMovements(params1w, { query: {
     enabled: !bubbleMode && sortPeriod === '1w',
     queryKey: getGetMarketCoinMovementsQueryKey(params1w),
     staleTime: 60_000,
-    refetchInterval: 90_000,
+    refetchInterval: 30_000,
   } });
   const dashboard = useGetAlertsDashboard({ query: { refetchInterval: 30_000 } });
   const alerts = useListAlerts({ limit: 12 }, { query: { refetchInterval: 15_000 } });
@@ -170,6 +171,7 @@ function AppHome() {
   const telegram = useGetTelegramStatus({ query: { refetchInterval: 30_000 } });
   const health = useHealthCheck({ query: { refetchInterval: 30_000 } });
   const updateSettings = useUpdateAlertSettings();
+  const connected = telegram.data?.connected ?? dashboard.data?.telegramConnected ?? false;
 
   useEffect(() => {
     if (settings.data) {
@@ -186,7 +188,8 @@ function AppHome() {
     setDraft(current => ({ ...current, [key]: value }));
     setSavedNotice(false);
   };
-  const save = () => {
+  const persistSettings = (telegramAlertsEnabled: boolean, showSavedMessage: boolean) => {
+    setSavedNotice(false);
     updateSettings.mutate({ data: {
       rankLimit: draft.rankLimit,
       changePeriod: draft.changePeriod,
@@ -194,6 +197,7 @@ function AppHome() {
       minLiquidationUsd: Number(draft.minLiquidationUsd),
       watchPrice: draft.watchPrice,
       watchLiquidations: draft.watchLiquidations,
+      telegramAlertsEnabled,
     } }, {
       onSuccess: result => {
         const normalizedSettings = {
@@ -202,7 +206,7 @@ function AppHome() {
         };
         setDraft(normalizedSettings);
         setRange(normalizedSettings.rankLimit as RankRange);
-        setSavedNotice(true);
+        setSavedNotice(showSavedMessage);
         void queryClient.invalidateQueries({ queryKey: getGetAlertSettingsQueryKey() });
         void queryClient.invalidateQueries({ queryKey: getGetAlertsDashboardQueryKey() });
         void queryClient.invalidateQueries({ queryKey: getGetMarketCoinsQueryKey({ range: normalizedSettings.rankLimit }) });
@@ -210,6 +214,11 @@ function AppHome() {
         void queryClient.invalidateQueries({ queryKey: getGetTelegramStatusQueryKey() });
       },
     });
+  };
+  const save = () => persistSettings(draft.telegramAlertsEnabled, true);
+  const toggleTelegramAlerts = () => {
+    if (!connected && !draft.telegramAlertsEnabled) return;
+    persistSettings(!draft.telegramAlertsEnabled, false);
   };
   const marketCoins = market.data?.coins ?? [];
   const rangeBounds = getRankRangeBounds(range);
@@ -255,8 +264,9 @@ function AppHome() {
   const priceAlerts = recentAlerts.filter(alert => alert.kind === 'price');
   const recentLiquidations = recentAlerts.filter(alert => alert.kind === 'liquidation');
   const dash = dashboard.data;
-  const connected = telegram.data?.connected ?? dash?.telegramConnected ?? false;
   const selectedTablePeriod = TABLE_PERIODS.find(period => period.value === sortPeriod) ?? TABLE_PERIODS[0];
+  const thresholdInvalid = draft.changeThresholdPct < 0.1 || draft.changeThresholdPct > 100 || draft.minLiquidationUsd < 1000;
+  const telegramToggleDisabled = updateSettings.isPending || !settings.data || (!draft.telegramAlertsEnabled && (!connected || thresholdInvalid));
   const nextSortMode = sortMode === 'marketCap' ? 'gainToLoss' : sortMode === 'gainToLoss' ? 'lossToGain' : 'marketCap';
   const sortActionLabel = sortMode === 'marketCap'
     ? `Сначала рост, затем падение за ${selectedTablePeriod.label}`
@@ -298,7 +308,10 @@ function AppHome() {
                   <span className="bubble-launch-mark" aria-hidden="true"><i /><i /><i /></span>
                   <span>Режим Bubble</span>
                 </button>
-                <button className="icon-button refresh-button" type="button" aria-label="Обновить рынок" data-testid="button-refresh-market" onClick={() => void market.refetch()}><RefreshCw size={16} className={market.isFetching ? 'spin' : ''} /></button>
+                <button className={`market-live-toggle${draft.telegramAlertsEnabled ? ' running' : ''}`} type="button" disabled={telegramToggleDisabled} aria-pressed={draft.telegramAlertsEnabled} aria-label={draft.telegramAlertsEnabled ? 'Остановить отправку сигналов в Telegram' : 'Запустить отправку сигналов в Telegram'} title={!connected && !draft.telegramAlertsEnabled ? 'Подключите Telegram, чтобы включить отправку' : draft.telegramAlertsEnabled ? 'Остановить отправку сигналов в Telegram' : 'Запустить отправку сигналов в Telegram'} data-testid="button-telegram-alerts-toggle" onClick={toggleTelegramAlerts}>
+                  {draft.telegramAlertsEnabled ? <Square size={13} fill="currentColor" /> : <Play size={14} fill="currentColor" />}
+                  <span>{draft.telegramAlertsEnabled ? 'Стоп' : 'Старт'}</span>
+                </button>
               </div>
             </div>
             <div className="range-bar"><div className="range-label">РАНГ АКТИВОВ</div><div className="range-options" role="group" aria-label="Диапазон ранга">{RANK_RANGES.map(value => <button key={value} type="button" className={`range-option ${range === value ? 'selected' : ''}`} onClick={() => { setRange(value); patch('rankLimit', value); }} data-testid={`button-range-${value}`}>{rankRangeOptionLabel(value)}</button>)}</div><button className={`change-sort-button${sortMode !== 'marketCap' ? ' active' : ''}`} type="button" aria-pressed={sortMode !== 'marketCap'} aria-label={sortActionLabel} title={sortActionLabel} onClick={() => setSortMode(nextSortMode)} data-testid="button-sort-changes"><TrendingUp size={14} className={sortMode === 'lossToGain' ? 'sort-icon reverse' : 'sort-icon'} /><span>Изменения</span></button></div>
@@ -336,7 +349,7 @@ function AppHome() {
               <div className="rule-separator" />
               <ToggleRow title="Движение цены" detail={`${rankRangeLabel(range)} · ${TABLE_PERIODS.find(period => period.value === draft.changePeriod)?.label ?? '1 день'} · ±${number(draft.changeThresholdPct)}%`} checked={draft.watchPrice} onChange={value => patch('watchPrice', value)} testId="toggle-price-watch" />
               <ToggleRow title="Крупные ликвидации" detail={`От ${currency(draft.minLiquidationUsd, true)}`} checked={draft.watchLiquidations} onChange={value => patch('watchLiquidations', value)} testId="toggle-liquidation-watch" />
-              <button className="save-button" type="button" disabled={updateSettings.isPending || draft.changeThresholdPct < 0.1 || draft.changeThresholdPct > 100 || draft.minLiquidationUsd < 1000} onClick={save} data-testid="button-save-settings">
+              <button className="save-button" type="button" disabled={updateSettings.isPending || thresholdInvalid} onClick={save} data-testid="button-save-settings">
                 {updateSettings.isPending ? <><span className="button-loader" /> Сохраняем</> : savedNotice ? <><Check size={16} /> Сохранено</> : <>Сохранить правила <ChevronDown size={16} className="save-arrow" /></>}
               </button>
               {updateSettings.isError && <p className="save-error" role="alert">Не удалось сохранить настройки. Проверьте соединение и попробуйте снова.</p>}

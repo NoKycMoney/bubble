@@ -200,6 +200,7 @@ export interface AlertSettings {
   minLiquidationUsd: number;
   watchPrice: boolean;
   watchLiquidations: boolean;
+  telegramAlertsEnabled: boolean;
   updatedAt: string;
 }
 
@@ -238,6 +239,7 @@ export interface AlertSettingsInput {
   minLiquidationUsd: number;
   watchPrice: boolean;
   watchLiquidations: boolean;
+  telegramAlertsEnabled: boolean;
 }
 
 export interface TelegramStatus {

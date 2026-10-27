@@ -285,7 +285,7 @@ components:
         totalMarketCapUsd: { type: number }
     AlertSettings:
       type: object
-      required: [rankLimit, changePeriod, changeThresholdPct, minLiquidationUsd, watchPrice, watchLiquidations, updatedAt]
+      required: [rankLimit, changePeriod, changeThresholdPct, minLiquidationUsd, watchPrice, watchLiquidations, telegramAlertsEnabled, updatedAt]
       properties:
         rankLimit: { type: integer, enum: [100, 200, 300, 400, 500, 1000] }
         changePeriod: { type: string, enum: ["15m", "1h", "4h", "1d", "1w"] }
@@ -293,10 +293,11 @@ components:
         minLiquidationUsd: { type: number, minimum: 1000 }
         watchPrice: { type: boolean }
         watchLiquidations: { type: boolean }
+        telegramAlertsEnabled: { type: boolean }
         updatedAt: { type: string, format: date-time }
     AlertSettingsInput:
       type: object
-      required: [rankLimit, changePeriod, changeThresholdPct, minLiquidationUsd, watchPrice, watchLiquidations]
+      required: [rankLimit, changePeriod, changeThresholdPct, minLiquidationUsd, watchPrice, watchLiquidations, telegramAlertsEnabled]
       properties:
         rankLimit: { type: integer, enum: [100, 200, 300, 400, 500, 1000] }
         changePeriod: { type: string, enum: ["15m", "1h", "4h", "1d", "1w"] }
@@ -304,6 +305,7 @@ components:
         minLiquidationUsd: { type: number, minimum: 1000 }
         watchPrice: { type: boolean }
         watchLiquidations: { type: boolean }
+        telegramAlertsEnabled: { type: boolean }
     TelegramStatus:
       type: object
       required: [connected, botUsername, miniAppConfigured]

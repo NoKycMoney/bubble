@@ -149,6 +149,7 @@ export const GetAlertSettingsResponse = zod.object({
   "minLiquidationUsd": zod.number().min(getAlertSettingsResponseMinLiquidationUsdMin),
   "watchPrice": zod.boolean(),
   "watchLiquidations": zod.boolean(),
+  "telegramAlertsEnabled": zod.boolean(),
   "updatedAt": zod.coerce.date()
 })
 
@@ -169,7 +170,8 @@ export const UpdateAlertSettingsBody = zod.object({
   "changeThresholdPct": zod.number().min(updateAlertSettingsBodyChangeThresholdPctMin).max(updateAlertSettingsBodyChangeThresholdPctMax),
   "minLiquidationUsd": zod.number().min(updateAlertSettingsBodyMinLiquidationUsdMin),
   "watchPrice": zod.boolean(),
-  "watchLiquidations": zod.boolean()
+  "watchLiquidations": zod.boolean(),
+  "telegramAlertsEnabled": zod.boolean()
 })
 
 export const updateAlertSettingsResponseChangeThresholdPctMin = 0.1;
@@ -186,6 +188,7 @@ export const UpdateAlertSettingsResponse = zod.object({
   "minLiquidationUsd": zod.number().min(updateAlertSettingsResponseMinLiquidationUsdMin),
   "watchPrice": zod.boolean(),
   "watchLiquidations": zod.boolean(),
+  "telegramAlertsEnabled": zod.boolean(),
   "updatedAt": zod.coerce.date()
 })
 
