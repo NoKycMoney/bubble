@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { QueryClient, QueryClientProvider, useQueryClient } from '@tanstack/react-query';
 import { Activity, ArrowDownRight, ArrowUpRight, Bell, Check, ChevronDown, CircleAlert, Clock3, Coins, RefreshCw, Send, ShieldCheck, SlidersHorizontal, TrendingUp } from 'lucide-react';
 import { Alert, AlertSettings } from '@workspace/api-client-react';
-import type { GetMarketCoinMovementsParams } from '@workspace/api-client-react';
+import type { GetMarketCoinMovementsParams, MarketCoin } from '@workspace/api-client-react';
 import BubbleMode from '@/components/BubbleMode';
 import { getRankRangeBounds, RANK_RANGES, rankRangeLabel, type RankRange } from '@/lib/rank-range';
 import {
@@ -43,13 +43,18 @@ setAuthTokenGetter(() => {
 
 const BOT_USERNAME = 'cryptobubbl_bot';
 type TablePeriod = GetMarketCoinMovementsParams['period'];
-const TABLE_PERIODS: { value: TablePeriod; label: string }[] = [
-  { value: '15m', label: '15 мин' },
-  { value: '1h', label: '1 час' },
-  { value: '4h', label: '4 часа' },
-  { value: '1d', label: '1 день' },
-  { value: '1w', label: '7 дней' },
+type MovementPeriod = Exclude<TablePeriod, '1d'>;
+type MovementChangeMaps = Record<MovementPeriod, Map<number, number | null>>;
+const TABLE_PERIODS: { value: TablePeriod; label: string; column: string }[] = [
+  { value: '15m', label: '15 мин', column: '15М' },
+  { value: '1h', label: '1 час', column: '1Ч' },
+  { value: '4h', label: '4 часа', column: '4Ч' },
+  { value: '1d', label: '1 день', column: '24Ч' },
+  { value: '1w', label: '7 дней', column: '7Д' },
 ];
+function getChangeForPeriod(coin: Pick<MarketCoin, 'rank' | 'change24h'>, period: TablePeriod, changes: MovementChangeMaps) {
+  return period === '1d' ? coin.change24h : changes[period].get(coin.rank);
+}
 const blankSettings: AlertSettings = {
   rankLimit: 100,
   changeThresholdPct: 5,
@@ -132,25 +137,25 @@ function AppHome() {
   const params4h: GetMarketCoinMovementsParams = { range: movementRange, period: '4h' };
   const params1w: GetMarketCoinMovementsParams = { range: movementRange, period: '1w' };
   const movements15m = useGetMarketCoinMovements(params15m, { query: {
-    enabled: !bubbleMode,
+    enabled: !bubbleMode && sortPeriod === '15m',
     queryKey: getGetMarketCoinMovementsQueryKey(params15m),
     staleTime: 60_000,
     refetchInterval: 90_000,
   } });
   const movements1h = useGetMarketCoinMovements(params1h, { query: {
-    enabled: !bubbleMode,
+    enabled: !bubbleMode && sortPeriod === '1h',
     queryKey: getGetMarketCoinMovementsQueryKey(params1h),
     staleTime: 60_000,
     refetchInterval: 90_000,
   } });
   const movements4h = useGetMarketCoinMovements(params4h, { query: {
-    enabled: !bubbleMode,
+    enabled: !bubbleMode && sortPeriod === '4h',
     queryKey: getGetMarketCoinMovementsQueryKey(params4h),
     staleTime: 60_000,
     refetchInterval: 90_000,
   } });
   const movements1w = useGetMarketCoinMovements(params1w, { query: {
-    enabled: !bubbleMode,
+    enabled: !bubbleMode && sortPeriod === '1w',
     queryKey: getGetMarketCoinMovementsQueryKey(params1w),
     staleTime: 60_000,
     refetchInterval: 90_000,
@@ -215,26 +220,25 @@ function AppHome() {
     () => new Map(movements1w.data?.coins.map(coin => [coin.rank, coin.changePct]) ?? []),
     [movements1w.data?.coins],
   );
+  const changesByPeriod = useMemo<MovementChangeMaps>(() => ({
+    '15m': changes15mByRank,
+    '1h': changes1hByRank,
+    '4h': changes4hByRank,
+    '1w': changes1wByRank,
+  }), [changes15mByRank, changes1hByRank, changes4hByRank, changes1wByRank]);
   const tableCoins = useMemo(() => {
     if (!sortByChanges) return visibleMarketCoins;
-    const changeFor = (coin: typeof visibleMarketCoins[number]) => {
-      switch (sortPeriod) {
-        case '15m': return changes15mByRank.get(coin.rank);
-        case '1h': return changes1hByRank.get(coin.rank);
-        case '4h': return changes4hByRank.get(coin.rank);
-        case '1w': return changes1wByRank.get(coin.rank);
-        default: return coin.change24h;
-      }
-    };
     return [...visibleMarketCoins].sort((a, b) =>
-      Math.abs(changeFor(b) ?? 0) - Math.abs(changeFor(a) ?? 0) || a.rank - b.rank,
+      Math.abs(getChangeForPeriod(b, sortPeriod, changesByPeriod) ?? 0)
+      - Math.abs(getChangeForPeriod(a, sortPeriod, changesByPeriod) ?? 0) || a.rank - b.rank,
     );
-  }, [changes15mByRank, changes1hByRank, changes4hByRank, changes1wByRank, sortByChanges, sortPeriod, visibleMarketCoins]);
+  }, [changesByPeriod, sortByChanges, sortPeriod, visibleMarketCoins]);
   const recentAlerts = alerts.data ?? [];
   const priceAlerts = recentAlerts.filter(alert => alert.kind === 'price');
   const recentLiquidations = recentAlerts.filter(alert => alert.kind === 'liquidation');
   const dash = dashboard.data;
   const connected = telegram.data?.connected ?? dash?.telegramConnected ?? false;
+  const selectedTablePeriod = TABLE_PERIODS.find(period => period.value === sortPeriod) ?? TABLE_PERIODS[0];
 
   return <div className="page-shell">
     {bubbleMode && <BubbleMode
@@ -273,12 +277,12 @@ function AppHome() {
                 <button className="icon-button refresh-button" type="button" aria-label="Обновить рынок" data-testid="button-refresh-market" onClick={() => void market.refetch()}><RefreshCw size={16} className={market.isFetching ? 'spin' : ''} /></button>
               </div>
             </div>
-            <div className="range-bar"><div className="range-label">РАНГ АКТИВОВ</div><div className="range-options" role="group" aria-label="Диапазон ранга">{RANK_RANGES.map(value => <button key={value} type="button" className={`range-option ${range === value ? 'selected' : ''}`} onClick={() => { setRange(value); patch('rankLimit', value); }} data-testid={`button-range-${value}`}>{value}</button>)}</div><button className={`change-sort-button${sortByChanges ? ' active' : ''}`} type="button" aria-pressed={sortByChanges} title={`Сначала активы с наибольшим изменением за период «${TABLE_PERIODS.find(period => period.value === sortPeriod)?.label}»`} onClick={() => setSortByChanges(current => !current)} data-testid="button-sort-changes"><TrendingUp size={14} /><span>Изменения</span></button></div>
+            <div className="range-bar"><div className="range-label">РАНГ АКТИВОВ</div><div className="range-options" role="group" aria-label="Диапазон ранга">{RANK_RANGES.map(value => <button key={value} type="button" className={`range-option ${range === value ? 'selected' : ''}`} onClick={() => { setRange(value); patch('rankLimit', value); }} data-testid={`button-range-${value}`}>{value}</button>)}</div><button className={`change-sort-button${sortByChanges ? ' active' : ''}`} type="button" aria-pressed={sortByChanges} title={`Сначала активы с наибольшим изменением за период «${TABLE_PERIODS.find(period => period.value === sortPeriod)?.label}»`} onClick={() => setSortByChanges(true)} data-testid="button-sort-changes"><TrendingUp size={14} /><span>Изменения</span></button></div>
             <div className="table-timeframes" role="group" aria-label="Период изменения для сортировки">
               {TABLE_PERIODS.map(period => <button key={period.value} type="button" className={`table-timeframe${sortPeriod === period.value ? ' selected' : ''}`} aria-pressed={sortPeriod === period.value} title={period.value === '1d' ? '24 часа' : period.label} onClick={() => { setSortPeriod(period.value); setSortByChanges(true); }} data-testid={`button-table-period-${period.value}`}>{period.label}</button>)}
             </div>
             {market.isError ? <QueryError text="Не удалось загрузить список активов." retry={() => void market.refetch()} /> : market.isLoading ? <SkeletonRows /> : visibleMarketCoins.length === 0 ? <EmptyState title="Активы пока не найдены" detail="Список появится после получения рыночных данных." /> :
-              <div className="coin-table-wrap" role="region" aria-label="Таблица активов. Прокрутите вправо, чтобы увидеть все периоды." tabIndex={0}><table className="coin-table"><thead><tr><th>АКТИВ</th><th>ЦЕНА</th><th>15М</th><th>1Ч</th><th>4Ч</th><th>24Ч</th><th>7Д</th><th className="cap-col">КАПИТАЛИЗАЦИЯ</th></tr></thead><tbody>{tableCoins.map(coin => <tr key={`${coin.symbol}-${coin.rank}`} data-testid={`market-coin-${coin.symbol}-${coin.rank}`}><td><div className="asset-cell"><span className="rank mono">{coin.rank}</span><CoinMark image={coin.image} symbol={coin.symbol} /><span className="asset-title"><b>{coin.name}</b><small>{coin.symbol}</small></span></div></td><td className="mono price-cell">{currency(coin.priceUsd)}</td><td><Direction value={changes15mByRank.get(coin.rank)} /></td><td><Direction value={changes1hByRank.get(coin.rank)} /></td><td><Direction value={changes4hByRank.get(coin.rank)} /></td><td><Direction value={coin.change24h} /></td><td><Direction value={changes1wByRank.get(coin.rank)} /></td><td className="mono cap-cell">{currency(coin.marketCapUsd, true)}</td></tr>)}</tbody></table></div>}
+              <div className="coin-table-wrap" role="region" aria-label={`Таблица активов. Период изменения: ${selectedTablePeriod.label}.`} tabIndex={0}><table className="coin-table"><thead><tr><th>АКТИВ</th><th>ЦЕНА</th><th>{selectedTablePeriod.column}</th><th className="cap-col"><span className="cap-heading-full">КАПИТАЛИЗАЦИЯ</span><span className="cap-heading-short">КАПИТАЛИЗ.</span></th></tr></thead><tbody>{tableCoins.map(coin => <tr key={`${coin.symbol}-${coin.rank}`} data-testid={`market-coin-${coin.symbol}-${coin.rank}`}><td><div className="asset-cell"><span className="rank mono">{coin.rank}</span><CoinMark image={coin.image} symbol={coin.symbol} /><span className="asset-title"><b>{coin.name}</b><small>{coin.symbol}</small></span></div></td><td className="mono price-cell">{currency(coin.priceUsd)}</td><td><Direction value={getChangeForPeriod(coin, sortPeriod, changesByPeriod)} /></td><td className="mono cap-cell">{currency(coin.marketCapUsd, true)}</td></tr>)}</tbody></table></div>}
             <div className="market-foot"><span><span className="live-dot" /> ДАННЫЕ РЫНКА</span><span>{market.data ? `${visibleMarketCoins.length} активов · ранг ${rankRangeLabel(range)}` : `Ранг ${rankRangeLabel(range)}`}</span></div>
           </section>
           <section className="panel feed-panel rise-in">
