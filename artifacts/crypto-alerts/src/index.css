@@ -328,14 +328,22 @@ button, input, select { font: inherit; }
 .range-option { color:#8b98a3;background:transparent;border:1px solid transparent;border-radius:6px;padding:6px 10px;font:10px var(--app-font-mono);cursor:pointer;transition:background .16s,color .16s,border-color .16s; }
 .range-option:hover { color:#d6e3dc;background:#29342f; }
 .range-option.selected { color:#a4d9ba;background:#2b4037;border-color:#426251; }
-.coin-table-wrap { max-height:540px;overflow:auto;overscroll-behavior:contain; }
-.coin-table { width:100%;border-collapse:collapse;text-align:left;min-width:540px; }
+.change-sort-button { display:flex;flex:none;align-items:center;justify-content:center;gap:6px;padding:7px 10px;border:1px solid rgba(119,155,133,.2);border-radius:7px;color:#91a69a;background:rgba(16,31,22,.72);font:10px var(--app-font-mono);white-space:nowrap;cursor:pointer;transition:color .16s,border-color .16s,background .16s; }
+.change-sort-button:hover,.change-sort-button.active { color:#a9edc0;border-color:rgba(56,214,122,.45);background:rgba(34,111,61,.28); }
+.coin-table-wrap { max-height:540px;overflow:auto;overscroll-behavior:contain;overscroll-behavior-x:contain;-webkit-overflow-scrolling:touch; }
+.coin-table { width:100%;border-collapse:collapse;text-align:left;min-width:960px; }
 .coin-table thead { background:#1d232d; }
 .coin-table th { position:sticky;top:0;z-index:1;background:#1d232d; }
 .coin-table th { color:#64717d;font:9px var(--app-font-mono);letter-spacing:.1em;padding:11px 10px;white-space:nowrap; }
+.coin-table th:first-child { min-width:210px; }
+.coin-table th:nth-child(2) { min-width:115px; }
+.coin-table th:nth-child(n+3):nth-child(-n+7) { min-width:78px; }
+.coin-table th:last-child { min-width:115px; }
 .coin-table th:first-child,.coin-table td:first-child { padding-left:22px; }
 .coin-table th:last-child,.coin-table td:last-child { padding-right:22px; }
 .coin-table td { border-top:1px solid rgba(119,134,152,.09);padding:11px 10px;color:#d7dfe2;font-size:11px; }
+.coin-table th:first-child,.coin-table td:first-child { position:sticky;left:0;z-index:2;background:#09130c; }
+.coin-table thead th:first-child { z-index:3; }
 .coin-table tbody tr { transition:background .16s; }
 .coin-table tbody tr:hover { background:rgba(146,173,157,.045); }
 .asset-cell { display:flex;align-items:center;gap:10px;min-width:155px; }
@@ -350,6 +358,7 @@ button, input, select { font: inherit; }
 .change { display:inline-flex;align-items:center;gap:2px;font:10px var(--app-font-mono);white-space:nowrap; }
 .positive { color:#79c69b; }
 .negative { color:#df8178; }
+.change.neutral { color:#849188; }
 .positive-text { color:#83d0a2; }
 .negative-text { color:#e88b80; }
 .market-foot { display:flex;justify-content:space-between;align-items:center;padding:12px 22px;color:#687581;border-top:1px solid rgba(119,134,152,.1);font:9px var(--app-font-mono); }
@@ -511,23 +520,30 @@ button, input, select { font: inherit; }
   .telegram-card { order:3; }
   .trust-note { order:4; }
   .market-heading { padding:18px 16px 15px; }
-  .range-bar { margin:0 15px 10px;padding:9px; }
+  .range-bar { margin:0 15px 10px;padding:9px;gap:6px; }
   .range-label { display:none; }
-  .range-options { width:100%;justify-content:space-between;gap:1px; }
-  .range-option { padding:6px 8px; }
-  .coin-table th:first-child,.coin-table td:first-child { padding-left:15px; }
+  .range-options { flex:1;min-width:0;width:auto;justify-content:space-between;gap:1px; }
+  .range-option { padding:6px 5px; }
+  .change-sort-button { gap:4px;padding:7px 8px;font-size:9px; }
+  .coin-table th:first-child,.coin-table td:first-child { padding-left:6px;padding-right:3px; }
   .coin-table th:last-child,.coin-table td:last-child { padding-right:15px; }
   .coin-table td { padding-top:10px;padding-bottom:10px; }
-  .cap-col,.cap-cell { display:none; }
-  .coin-table { min-width:0; }
-  .coin-table th { padding-left:8px;padding-right:8px;font-size:8px; }
-  .coin-table td { padding-left:8px;padding-right:8px;font-size:10px; }
-  .asset-cell { min-width:120px;gap:7px; }
-  .rank { width:15px;font-size:9px; }
-  .coin-mark,.coin-fallback { width:22px;height:22px; }
-  .asset-title b { font-size:10px; }
+  .coin-table { min-width:680px; }
+  .coin-table th { padding-left:4px;padding-right:4px;font-size:8px; }
+  .coin-table td { padding-left:4px;padding-right:4px;font-size:9px; }
+  .coin-table th:first-child { width:118px;min-width:118px; }
+  .coin-table th:nth-child(2) { width:82px;min-width:82px; }
+  .coin-table th:nth-child(n+3):nth-child(-n+7) { width:54px;min-width:54px; }
+  .coin-table th:last-child { width:95px;min-width:95px; }
+  .asset-cell { min-width:0;gap:3px; }
+  .rank { width:10px;font-size:8px; }
+  .coin-mark,.coin-fallback { width:16px;height:16px; }
+  .asset-title { min-width:0;max-width:55px;overflow:hidden; }
+  .asset-title b { max-width:55px;overflow:hidden;font-size:8px;text-overflow:ellipsis;white-space:nowrap; }
+  .asset-title small { font-size:8px; }
   .price-cell { font-size:9px!important; }
-  .change { font-size:9px;gap:0; }
+  .change { gap:0;font-size:7.5px; }
+  .coin-table .change svg { width:8px;height:8px; }
   .market-foot { padding:11px 15px;font-size:8px; }
   .feed-panel { padding:17px 16px 0; }
   .settings-panel { padding:18px 16px; }
