@@ -1,0 +1,272 @@
+import { useEffect, useState, type ReactNode } from 'react';
+import { QueryClient, QueryClientProvider, useQueryClient } from '@tanstack/react-query';
+import { Activity, ArrowDownRight, ArrowUpRight, Bell, Check, ChevronDown, CircleAlert, Clock3, Coins, RefreshCw, Send, ShieldCheck, SlidersHorizontal, TrendingUp, Wifi } from 'lucide-react';
+import { Alert, AlertSettings } from '@workspace/api-client-react';
+import BubbleMode from '@/components/BubbleMode';
+import {
+  getGetAlertSettingsQueryKey,
+  getGetAlertsDashboardQueryKey,
+  getGetMarketCoinsQueryKey,
+  getGetTelegramStatusQueryKey,
+  getListAlertsQueryKey,
+  useGetAlertSettings,
+  useGetAlertsDashboard,
+  useGetMarketCoins,
+  useGetTelegramStatus,
+  useHealthCheck,
+  useListAlerts,
+  useUpdateAlertSettings,
+  setAuthTokenGetter,
+} from '@workspace/api-client-react';
+
+const queryClient = new QueryClient();
+declare global {
+  interface Window {
+    Telegram?: {
+      WebApp?: {
+        initData: string;
+        ready: () => void;
+        expand: () => void;
+      };
+    };
+  }
+}
+
+setAuthTokenGetter(() => {
+  if (typeof window === 'undefined') return null;
+  return window.Telegram?.WebApp?.initData || null;
+});
+
+const RANGES = [100, 200, 300, 500, 1000] as const;
+type RankRange = typeof RANGES[number];
+const BOT_USERNAME = 'cryptobubbl_bot';
+const blankSettings: AlertSettings = {
+  rankLimit: 100,
+  changeThresholdPct: 5,
+  minLiquidationUsd: 100000,
+  watchPrice: true,
+  watchLiquidations: true,
+  updatedAt: '',
+};
+
+function currency(value?: number | null, compact = false) {
+  if (value == null || !Number.isFinite(value)) return '—';
+  return new Intl.NumberFormat('ru-RU', {
+    style: 'currency', currency: 'USD', maximumFractionDigits: value < 1 ? 5 : 2,
+    notation: compact ? 'compact' : 'standard',
+  }).format(value);
+}
+function number(value?: number | null) {
+  if (value == null || !Number.isFinite(value)) return '—';
+  return new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 2 }).format(value);
+}
+function time(value?: string) {
+  if (!value) return '—';
+  const parsed = new Date(value);
+  return Number.isNaN(parsed.getTime()) ? '—' : new Intl.DateTimeFormat('ru-RU', { hour: '2-digit', minute: '2-digit' }).format(parsed);
+}
+function relative(value?: string) {
+  if (!value) return 'ожидаем данные';
+  const parsed = new Date(value);
+  if (Number.isNaN(parsed.getTime())) return 'ожидаем данные';
+  return `обновлено в ${new Intl.DateTimeFormat('ru-RU', { hour: '2-digit', minute: '2-digit' }).format(parsed)}`;
+}
+function Direction({ value }: { value?: number | null }) {
+  const positive = (value ?? 0) >= 0;
+  return <span className={`change ${positive ? 'positive' : 'negative'}`}>{positive ? <ArrowUpRight size={14} /> : <ArrowDownRight size={14} />}{value == null ? '—' : `${positive ? '+' : ''}${number(value)}%`}</span>;
+}
+function SkeletonRows() {
+  return <div className="skeleton-list" aria-label="Загрузка рынка">{Array.from({ length: 5 }, (_, i) => <div className="skeleton-row" key={i}><i /><i /><i /><i /></div>)}</div>;
+}
+function CoinMark({ image, symbol }: { image: string; symbol: string }) {
+  const [failed, setFailed] = useState(false);
+  return image && !failed
+    ? <img className="coin-mark" src={image} alt="" onError={() => setFailed(true)} />
+    : <span className="coin-fallback">{symbol.slice(0, 1)}</span>;
+}
+function AlertRow({ alert }: { alert: Alert }) {
+  const priceAlert = alert.kind === 'price';
+  const rise = (alert.changePct ?? 0) >= 0;
+  return <article className="feed-row" data-testid={`alert-row-${alert.id}`}>
+    <span className={`feed-icon ${priceAlert ? 'price' : 'liquidation'}`}>{priceAlert ? <TrendingUp size={16} /> : <Activity size={16} />}</span>
+    <div className="feed-main">
+      <div className="feed-head"><strong>{priceAlert ? alert.symbol : 'Ликвидация'} <span className="feed-name">{priceAlert ? alert.name : alert.symbol}</span></strong><time className="mono">{time(alert.occurredAt)}</time></div>
+      <p>{priceAlert ? <>{rise ? 'Рост' : 'Падение'} на <b className={rise ? 'positive-text' : 'negative-text'}>{alert.changePct == null ? '—' : `${rise ? '+' : ''}${number(alert.changePct)}%`}</b> · {currency(alert.priceUsd)}</> : <>{alert.direction || 'Крупная позиция'} · <b>{currency(alert.notionalUsd, true)}</b></>}</p>
+      <div className="feed-meta"><span>Ранг #{alert.rank ?? '—'}</span><span className={alert.telegramSent ? 'sent' : 'not-sent'}>{alert.telegramSent ? <><Check size={12} /> Telegram</> : <><Clock3 size={12} /> только приложение</>}</span></div>
+    </div>
+  </article>;
+}
+function LiquidationTableRow({ alert }: { alert: Alert }) {
+  const longLiquidation = (alert.direction ?? '').toLowerCase().includes('лонгов');
+  return <tr data-testid={`liquidation-row-${alert.id}`}>
+    <td><div className="liquidation-asset"><strong>{alert.symbol}</strong><small>Ранг #{alert.rank ?? '—'}</small></div></td>
+    <td><span className={`liquidation-side ${longLiquidation ? 'long' : 'short'}`}>{alert.direction || 'Фьючерсный рынок'}</span></td>
+    <td className="mono liquidation-value">{currency(alert.notionalUsd, true)}</td>
+    <td className="mono liquidation-time">{time(alert.occurredAt)}</td>
+    <td><span className={`liquidation-delivery ${alert.telegramSent ? 'sent' : 'pending'}`}>{alert.telegramSent ? 'Telegram' : 'Приложение'}</span></td>
+  </tr>;
+}
+function AppHome() {
+  const queryClient = useQueryClient();
+  const [range, setRange] = useState<RankRange>(100);
+  const [draft, setDraft] = useState<AlertSettings>(blankSettings);
+  const [savedNotice, setSavedNotice] = useState(false);
+  const [bubbleMode, setBubbleMode] = useState(true);
+  const market = useGetMarketCoins({ range }, { query: { refetchInterval: 90_000 } });
+  const dashboard = useGetAlertsDashboard({ query: { refetchInterval: 30_000 } });
+  const alerts = useListAlerts({ limit: 12 }, { query: { refetchInterval: 15_000 } });
+  const settings = useGetAlertSettings();
+  const telegram = useGetTelegramStatus({ query: { refetchInterval: 30_000 } });
+  const health = useHealthCheck({ query: { refetchInterval: 30_000 } });
+  const updateSettings = useUpdateAlertSettings();
+
+  useEffect(() => {
+    if (settings.data) {
+      setDraft(settings.data);
+      setRange(settings.data.rankLimit);
+    }
+  }, [settings.data]);
+
+  const patch = <K extends keyof AlertSettings>(key: K, value: AlertSettings[K]) => {
+    setDraft(current => ({ ...current, [key]: value }));
+    setSavedNotice(false);
+  };
+  const save = () => {
+    updateSettings.mutate({ data: {
+      rankLimit: draft.rankLimit,
+      changeThresholdPct: Number(draft.changeThresholdPct),
+      minLiquidationUsd: Number(draft.minLiquidationUsd),
+      watchPrice: draft.watchPrice,
+      watchLiquidations: draft.watchLiquidations,
+    } }, {
+      onSuccess: result => {
+        setDraft(result);
+        setRange(result.rankLimit);
+        setSavedNotice(true);
+        void queryClient.invalidateQueries({ queryKey: getGetAlertSettingsQueryKey() });
+        void queryClient.invalidateQueries({ queryKey: getGetAlertsDashboardQueryKey() });
+        void queryClient.invalidateQueries({ queryKey: getGetMarketCoinsQueryKey({ range: result.rankLimit }) });
+        void queryClient.invalidateQueries({ queryKey: getListAlertsQueryKey() });
+        void queryClient.invalidateQueries({ queryKey: getGetTelegramStatusQueryKey() });
+      },
+    });
+  };
+  const marketCoins = market.data?.coins ?? [];
+  const recentAlerts = alerts.data ?? [];
+  const priceAlerts = recentAlerts.filter(alert => alert.kind === 'price');
+  const recentLiquidations = recentAlerts.filter(alert => alert.kind === 'liquidation');
+  const dash = dashboard.data;
+  const connected = telegram.data?.connected ?? dash?.telegramConnected ?? false;
+
+  return <div className="page-shell">
+    {bubbleMode && <BubbleMode coins={marketCoins} range={range} liquidations={recentLiquidations} marketLoading={market.isLoading} liquidationsLoading={alerts.isLoading} onClose={() => setBubbleMode(false)} />}
+    <header className="topbar">
+      <div className="brand"><div className="brand-mark"><img src="/cryptobubbl-logo.webp" alt="" /></div><div><div className="brand-name">Crypto<span>Bubbl</span></div><small>@{BOT_USERNAME}</small></div></div>
+      <div className="topbar-right">
+        <div className={`connection-pill ${connected ? 'online' : 'offline'}`} data-testid="status-telegram">
+          <span className="status-dot" />{telegram.isLoading ? 'Проверяем Telegram' : connected ? `Telegram${telegram.data?.botUsername ? ` · @${telegram.data.botUsername}` : ' подключён'}` : 'Telegram не подключён'}
+        </div>
+        <span className={`api-health ${health.isError ? 'health-error' : ''}`} title={health.isError ? 'Сервер недоступен' : 'Статус API'}><span />{health.isLoading ? 'связь…' : health.isError ? 'нет связи' : 'система активна'}</span>
+      </div>
+    </header>
+    <main className="main-wrap">
+      <section className="intro rise-in">
+        <div className="intro-copy"><div className="eyebrow"><span className="live-dot" /> СИГНАЛЫ РЫНКА · В РЕАЛЬНОМ ВРЕМЕНИ</div><h1>Рынок в движении.<br /><em>Сигнал — без шума.</em></h1><p>Отслеживайте резкие изменения цен и крупные ликвидации. Один источник отчётов — в приложении и Telegram.</p></div>
+        <div className="intro-stamp"><div className="stamp-ring"><img src="/cryptobubbl-logo.webp" alt="Логотип CryptoBubbl" /><span className="stamp-sweep" /></div><small>РАДАР<br />ВКЛЮЧЁН</small></div>
+      </section>
+
+      <section className="metrics-grid rise-in" aria-label="Сводка рынка">
+        <Metric icon={<Coins size={16} />} label="Активов в радаре" value={number(range)} extra={`топ-${range}`} loading={dashboard.isLoading} />
+        <Metric icon={<Bell size={16} />} label="Сигналов сегодня" value={dash ? number(dash.alertsToday) : '—'} extra="за календарный день UTC" loading={dashboard.isLoading} />
+        <Metric icon={<ShieldCheck size={16} />} label="Активные правила" value={dash ? number(dash.activeRules) : '—'} extra="условия мониторинга" loading={dashboard.isLoading} />
+        <Metric icon={<TrendingUp size={16} />} label="BTC за 24 часа" value={dash ? <Direction value={dash.bitcoinChangePct} /> : '—'} extra={dash ? `капитализация ${currency(dash.totalMarketCapUsd, true)}` : 'глобальный рынок'} loading={dashboard.isLoading} />
+      </section>
+
+      {dashboard.isError && <QueryError text="Не удалось загрузить сводку рынка." retry={() => void dashboard.refetch()} />}
+
+      <section className="content-grid">
+        <div className="market-column">
+          <section className="panel market-panel rise-in">
+            <div className="section-heading market-heading">
+              <div><span className="section-kicker">ОБЗОР АКТИВОВ</span><h2>Рынок</h2><p className="subline">{market.data ? relative(market.data.updatedAt) : 'Цены и динамика за 24 часа'}</p></div>
+              <div className="market-actions">
+                <button className="bubble-mode-launch" type="button" onClick={() => setBubbleMode(true)} data-testid="button-bubble-mode">
+                  <span className="bubble-launch-mark" aria-hidden="true"><i /><i /><i /></span>
+                  <span>Режим Bubble</span>
+                </button>
+                <button className="icon-button refresh-button" type="button" aria-label="Обновить рынок" data-testid="button-refresh-market" onClick={() => void market.refetch()}><RefreshCw size={16} className={market.isFetching ? 'spin' : ''} /></button>
+              </div>
+            </div>
+            <div className="range-bar"><div className="range-label">РАНГ АКТИВОВ</div><div className="range-options" role="group" aria-label="Диапазон ранга">{RANGES.map(value => <button key={value} type="button" className={`range-option ${range === value ? 'selected' : ''}`} onClick={() => { setRange(value); patch('rankLimit', value); }} data-testid={`button-range-${value}`}>{value}</button>)}</div></div>
+            {market.isError ? <QueryError text="Не удалось загрузить список активов." retry={() => void market.refetch()} /> : market.isLoading ? <SkeletonRows /> : marketCoins.length === 0 ? <EmptyState title="Активы пока не найдены" detail="Список появится после получения рыночных данных." /> :
+              <div className="coin-table-wrap"><table className="coin-table"><thead><tr><th>АКТИВ</th><th>ЦЕНА</th><th>24Ч</th><th className="cap-col">КАПИТАЛИЗАЦИЯ</th></tr></thead><tbody>{marketCoins.map(coin => <tr key={`${coin.symbol}-${coin.rank}`} data-testid={`market-coin-${coin.symbol}-${coin.rank}`}><td><div className="asset-cell"><span className="rank mono">{coin.rank}</span><CoinMark image={coin.image} symbol={coin.symbol} /><span className="asset-title"><b>{coin.name}</b><small>{coin.symbol}</small></span></div></td><td className="mono price-cell">{currency(coin.priceUsd)}</td><td><Direction value={coin.change24h} /></td><td className="mono cap-cell">{currency(coin.marketCapUsd, true)}</td></tr>)}</tbody></table></div>}
+            <div className="market-foot"><span><span className="live-dot" /> ДАННЫЕ РЫНКА</span><span>{market.data ? `${marketCoins.length} активов · ранг до ${range}` : `Топ-${range}`}</span></div>
+          </section>
+          <section className="panel feed-panel rise-in">
+            <div className="section-heading feed-heading"><div><span className="section-kicker">ПОСЛЕДНИЕ СОБЫТИЯ</span><h2>Сигналы цены</h2></div><span className="feed-count mono">{alerts.data ? `${priceAlerts.length.toString().padStart(2, '0')}` : '—'} <small>ЗАПИСЕЙ</small></span></div>
+            {alerts.isError ? <QueryError text="Не удалось получить ленту сигналов." retry={() => void alerts.refetch()} /> : alerts.isLoading ? <div className="feed-loading">{Array.from({ length: 3 }, (_, i) => <div className="feed-skeleton" key={i} />)}</div> : priceAlerts.length === 0 ? <EmptyState title="Ценовых сигналов пока нет" detail="Когда рынок пересечёт ваши пороги, отчёт появится здесь и в Telegram." /> : <div className="feed-list">{priceAlerts.map(alert => <AlertRow key={alert.id} alert={alert} />)}</div>}
+            <div className="feed-footer"><span>Ценовые отчёты доступны в Telegram и приложении</span><Send size={14} /></div>
+          </section>
+          <section className="panel liquidation-panel rise-in">
+            <div className="section-heading feed-heading"><div><span className="section-kicker">ФЬЮЧЕРСНЫЙ РЫНОК</span><h2>Крупные ликвидации</h2></div><span className="feed-count mono">{alerts.data ? `${recentLiquidations.length.toString().padStart(2, '0')}` : '—'} <small>СОБЫТИЙ</small></span></div>
+            {alerts.isError ? <QueryError text="Не удалось получить отчёты о ликвидациях." retry={() => void alerts.refetch()} /> : alerts.isLoading ? <div className="feed-loading">{Array.from({ length: 2 }, (_, i) => <div className="feed-skeleton" key={i} />)}</div> : recentLiquidations.length === 0 ? <EmptyState title="Крупных ликвидаций пока нет" detail="Новые события появятся здесь и в Bubble-режиме." /> : <div className="liquidation-table-wrap"><table className="liquidation-table" data-testid="table-liquidations"><thead><tr><th>АКТИВ</th><th>НАПРАВЛЕНИЕ</th><th>НОМИНАЛ</th><th>ВРЕМЯ</th><th>ОТЧЁТ</th></tr></thead><tbody>{recentLiquidations.map(alert => <LiquidationTableRow key={alert.id} alert={alert} />)}</tbody></table></div>}
+            <div className="feed-footer"><span>Отчёты доступны в Telegram и приложении</span><Send size={14} /></div>
+          </section>
+        </div>
+
+        <aside className="settings-column">
+          <section className="panel settings-panel rise-in">
+            <div className="section-heading"><div><span className="section-kicker">НАСТРОЙКИ</span><h2>Порог сигнала</h2></div><div className="settings-icon"><SlidersHorizontal size={17} /></div></div>
+            {settings.isError && <QueryError text="Настройки не загружены. Можно изменить значения и сохранить." retry={() => void settings.refetch()} />}
+            {settings.isLoading ? <div className="settings-skeleton"><i /><i /><i /><i /></div> : <div className="settings-form">
+              <div className="field-block"><div className="field-top"><label htmlFor="threshold">Изменение цены</label><span className="field-context">за 24 часа</span></div><div className="input-shell"><input id="threshold" type="number" min="0.1" max="100" step="0.1" value={draft.changeThresholdPct} onChange={event => patch('changeThresholdPct', Number(event.target.value))} data-testid="input-price-threshold" /><span>%</span></div><p className="field-help">Сигнал при росте или падении от заданного значения</p></div>
+              <div className="field-block"><div className="field-top"><label htmlFor="liquidation">Минимум ликвидации</label><span className="field-context">номинал</span></div><div className="input-shell"><span className="currency-prefix">$</span><input id="liquidation" type="number" min="1000" step="1000" value={draft.minLiquidationUsd} onChange={event => patch('minLiquidationUsd', Number(event.target.value))} data-testid="input-liquidation-minimum" /><span className="input-unit">USD</span></div><p className="field-help">Учитывать только позиции выше этого уровня</p></div>
+              <div className="rule-separator" />
+              <ToggleRow title="Движение цены" detail={`Топ-${range} · ±${number(draft.changeThresholdPct)}%`} checked={draft.watchPrice} onChange={value => patch('watchPrice', value)} testId="toggle-price-watch" />
+              <ToggleRow title="Крупные ликвидации" detail={`От ${currency(draft.minLiquidationUsd, true)}`} checked={draft.watchLiquidations} onChange={value => patch('watchLiquidations', value)} testId="toggle-liquidation-watch" />
+              <button className="save-button" type="button" disabled={updateSettings.isPending || draft.changeThresholdPct < 0.1 || draft.changeThresholdPct > 100 || draft.minLiquidationUsd < 1000} onClick={save} data-testid="button-save-settings">
+                {updateSettings.isPending ? <><span className="button-loader" /> Сохраняем</> : savedNotice ? <><Check size={16} /> Сохранено</> : <>Сохранить правила <ChevronDown size={16} className="save-arrow" /></>}
+              </button>
+              {updateSettings.isError && <p className="save-error" role="alert">Не удалось сохранить настройки. Проверьте соединение и попробуйте снова.</p>}
+              {savedNotice && <p className="save-success" role="status">Настройки обновлены. Сигналы будут приходить по новым правилам.</p>}
+              {draft.updatedAt && <p className="settings-updated">Последнее изменение: {relative(draft.updatedAt)}</p>}
+            </div>}
+          </section>
+          <section className="telegram-card rise-in">
+            <div className="telegram-top"><div className="telegram-symbol"><img src="/cryptobubbl-logo.webp" alt="" /></div><span className={`telegram-state ${connected ? 'connected' : ''}`}><span />{connected ? 'ПОДКЛЮЧЁН' : 'НЕ ПОДКЛЮЧЁН'}</span></div>
+            <h3>Один сигнал.<br />Два места.</h3>
+            <p>{connected ? `Бот @${telegram.data?.botUsername || BOT_USERNAME} получает те же отчёты, что и приложение.` : `Статус подключения @${BOT_USERNAME} и мини-приложения отображается здесь.`}</p>
+            <div className="telegram-divider" />
+            <div className="telegram-detail"><span><Wifi size={14} /> Telegram-бот</span><b>{telegram.isLoading ? 'проверка' : connected ? 'на связи' : 'нет связи'}</b></div>
+            <div className="telegram-detail"><span><Activity size={14} /> Mini App</span><b>{telegram.data?.miniAppConfigured ? 'настроено' : telegram.isLoading ? 'проверка' : 'не настроено'}</b></div>
+            {!connected && <div className="telegram-note"><CircleAlert size={14} />
+              <>Сначала запустите бота: <a href={`https://t.me/${telegram.data?.botUsername || BOT_USERNAME}?start=app`} target="_blank" rel="noreferrer">открыть @{telegram.data?.botUsername || BOT_USERNAME}</a></>
+            </div>}
+          </section>
+          <div className="trust-note"><ShieldCheck size={15} /><span>Только рыночные данные и ваши правила.<br />Без лишнего шума.</span></div>
+        </aside>
+      </section>
+      <footer className="page-footer"><span>КРИПТОРАДАР <i /> MARKET MONITOR</span><span>Сигналы могут запаздывать и не являются финансовой рекомендацией.</span></footer>
+    </main>
+  </div>;
+}
+function Metric({ icon, label, value, extra, loading }: { icon: ReactNode; label: string; value: ReactNode; extra: string; loading: boolean }) {
+  return <div className="metric panel" data-testid={`metric-${label}`}><div className="metric-top"><span className="metric-icon">{icon}</span><span>{label}</span></div><div className="metric-value">{loading ? <span className="metric-skeleton" /> : value}</div><div className="metric-extra">{extra}</div></div>;
+}
+function ToggleRow({ title, detail, checked, onChange, testId }: { title: string; detail: string; checked: boolean; onChange: (value: boolean) => void; testId: string }) {
+  return <div className="toggle-row"><div><b>{title}</b><small>{detail}</small></div><button type="button" className={`switch ${checked ? 'on' : ''}`} role="switch" aria-checked={checked} aria-label={title} onClick={() => onChange(!checked)} data-testid={testId}><span /></button></div>;
+}
+function QueryError({ text, retry }: { text: string; retry: () => void }) {
+  return <div className="query-error"><CircleAlert size={17} /><span>{text}</span><button type="button" onClick={retry} data-testid="button-retry">Повторить</button></div>;
+}
+function EmptyState({ title, detail }: { title: string; detail: string }) {
+  return <div className="empty-state"><div className="empty-glyph"><Activity size={20} /></div><b>{title}</b><p>{detail}</p></div>;
+}
+function App() {
+  useEffect(() => {
+    window.Telegram?.WebApp?.ready();
+    window.Telegram?.WebApp?.expand();
+  }, []);
+  return <QueryClientProvider client={queryClient}><AppHome /></QueryClientProvider>;
+}
+export default App;

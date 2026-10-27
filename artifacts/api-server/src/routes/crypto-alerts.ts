@@ -1,0 +1,212 @@
+import { and, count, desc, eq, gte } from "drizzle-orm";
+import { Router, type IRouter } from "express";
+import {
+  alertSettingsTable,
+  cryptoAlertsTable,
+  db,
+  telegramChatsTable,
+} from "@workspace/db";
+import {
+  GetAlertSettingsResponse,
+  GetAlertsDashboardResponse,
+  GetMarketCoinHistoryQueryParams,
+  GetMarketCoinHistoryResponse,
+  GetMarketCoinsQueryParams,
+  GetMarketCoinsResponse,
+  GetTelegramStatusResponse,
+  ListAlertsQueryParams,
+  ListAlertsResponse,
+  UpdateAlertSettingsBody,
+  UpdateAlertSettingsResponse,
+} from "@workspace/api-zod";
+import {
+  getMarketCoinHistory,
+  getMarketCoins,
+  MarketHistoryUnavailableError,
+} from "../lib/market-data";
+import { getTelegramUserId } from "../lib/telegram-auth";
+import { getMiniAppUrl, getTelegramUsername } from "../lib/telegram";
+
+const router: IRouter = Router();
+
+async function ensureSettings(userId: string) {
+  await db
+    .insert(alertSettingsTable)
+    .values({ telegramUserId: userId })
+    .onConflictDoNothing();
+  const [settings] = await db
+    .select()
+    .from(alertSettingsTable)
+    .where(eq(alertSettingsTable.telegramUserId, userId))
+    .limit(1);
+  return settings;
+}
+
+router.get("/market/coins", async (req, res): Promise<void> => {
+  const rawRange = req.query.range;
+  const rangeValue = Array.isArray(rawRange) ? rawRange[0] : rawRange;
+  const params = GetMarketCoinsQueryParams.safeParse({
+    ...req.query,
+    range: Number(rangeValue),
+  });
+  if (!params.success) {
+    res.status(400).json({ error: params.error.message });
+    return;
+  }
+  try {
+    const snapshot = await getMarketCoins(params.data.range);
+    res.json(
+      GetMarketCoinsResponse.parse({
+        ...snapshot,
+        updatedAt: new Date(snapshot.updatedAt),
+      }),
+    );
+  } catch (error) {
+    req.log.error({ err: error }, "Could not load cryptocurrency market data");
+    res.status(502).json({ error: "Не удалось получить котировки рынка." });
+  }
+});
+
+router.get("/market/coins/history", async (req, res): Promise<void> => {
+  const rawRank = Array.isArray(req.query.rank)
+    ? req.query.rank[0]
+    : req.query.rank;
+  const query = GetMarketCoinHistoryQueryParams.safeParse({
+    ...req.query,
+    rank: Number(rawRank),
+  });
+  if (!query.success) {
+    res.status(400).json({ error: query.error.message });
+    return;
+  }
+
+  try {
+    const history = await getMarketCoinHistory(
+      query.data.rank,
+      query.data.period,
+    );
+    res.json(GetMarketCoinHistoryResponse.parse(history));
+  } catch (error) {
+    if (error instanceof MarketHistoryUnavailableError) {
+      res.status(404).json({ error: error.message });
+      return;
+    }
+    req.log.error(
+      { err: error, rank: query.data.rank, period: query.data.period },
+      "Could not load cryptocurrency candle history",
+    );
+    res.status(502).json({ error: "Не удалось получить график монеты." });
+  }
+});
+
+router.get("/settings", async (req, res): Promise<void> => {
+  const userId = getTelegramUserId(req, res);
+  if (!userId) return;
+  const settings = await ensureSettings(userId);
+  if (!settings) {
+    res.status(500).json({ error: "Не удалось загрузить настройки." });
+    return;
+  }
+  res.json(GetAlertSettingsResponse.parse(settings));
+});
+
+router.put("/settings", async (req, res): Promise<void> => {
+  const userId = getTelegramUserId(req, res);
+  if (!userId) return;
+  const input = UpdateAlertSettingsBody.safeParse(req.body);
+  if (!input.success) {
+    res.status(400).json({ error: input.error.message });
+    return;
+  }
+
+  const [settings] = await db
+    .insert(alertSettingsTable)
+    .values({ telegramUserId: userId, ...input.data })
+    .onConflictDoUpdate({
+      target: alertSettingsTable.telegramUserId,
+      set: { ...input.data, updatedAt: new Date() },
+    })
+    .returning();
+
+  res.json(UpdateAlertSettingsResponse.parse(settings));
+});
+
+router.get("/alerts", async (req, res): Promise<void> => {
+  const userId = getTelegramUserId(req, res);
+  if (!userId) return;
+  const params = ListAlertsQueryParams.safeParse(req.query);
+  if (!params.success) {
+    res.status(400).json({ error: params.error.message });
+    return;
+  }
+  const alerts = await db
+    .select()
+    .from(cryptoAlertsTable)
+    .where(eq(cryptoAlertsTable.telegramUserId, userId))
+    .orderBy(desc(cryptoAlertsTable.occurredAt))
+    .limit(params.data.limit ?? 50);
+  res.json(ListAlertsResponse.parse(alerts));
+});
+
+router.get("/alerts/dashboard", async (req, res): Promise<void> => {
+  const userId = getTelegramUserId(req, res);
+  if (!userId) return;
+  const settings = await ensureSettings(userId);
+  if (!settings) {
+    res.status(500).json({ error: "Не удалось загрузить настройки." });
+    return;
+  }
+
+  const snapshot = await getMarketCoins(100);
+  const midnightUtc = new Date();
+  midnightUtc.setUTCHours(0, 0, 0, 0);
+  const [todayCount] = await db
+    .select({ value: count() })
+    .from(cryptoAlertsTable)
+    .where(
+      and(
+        eq(cryptoAlertsTable.telegramUserId, userId),
+        gte(cryptoAlertsTable.occurredAt, midnightUtc),
+      ),
+    );
+  const [chat] = await db
+    .select({ telegramUserId: telegramChatsTable.telegramUserId })
+    .from(telegramChatsTable)
+    .where(eq(telegramChatsTable.telegramUserId, userId))
+    .limit(1);
+  const bitcoin = snapshot.coins.find((coin) => coin.symbol === "BTC");
+
+  res.json(
+    GetAlertsDashboardResponse.parse({
+      marketCoins: snapshot.coins.length,
+      activeRules:
+        Number(settings.watchPrice) + Number(settings.watchLiquidations),
+      alertsToday: todayCount?.value ?? 0,
+      telegramConnected: Boolean(chat),
+      bitcoinChangePct: bitcoin?.change24h ?? 0,
+      totalMarketCapUsd: snapshot.coins.reduce(
+        (sum, coin) => sum + coin.marketCapUsd,
+        0,
+      ),
+    }),
+  );
+});
+
+router.get("/telegram/status", async (req, res): Promise<void> => {
+  const userId = getTelegramUserId(req, res);
+  if (!userId) return;
+  const [chat] = await db
+    .select({ telegramUserId: telegramChatsTable.telegramUserId })
+    .from(telegramChatsTable)
+    .where(eq(telegramChatsTable.telegramUserId, userId))
+    .limit(1);
+  res.json(
+    GetTelegramStatusResponse.parse({
+      connected: Boolean(chat),
+      botUsername: getTelegramUsername(),
+      miniAppConfigured: Boolean(getMiniAppUrl()),
+    }),
+  );
+});
+
+export default router;

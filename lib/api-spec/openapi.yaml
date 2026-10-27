@@ -10,6 +10,12 @@ servers:
 tags:
   - name: health
     description: Health operations
+  - name: market
+    description: Cryptocurrency market data
+  - name: alerts
+    description: Alert rules and event reports
+  - name: telegram
+    description: Telegram bot connection status
 paths:
   /healthz:
     get:
@@ -24,7 +30,137 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/HealthStatus"
+  /market/coins:
+    get:
+      operationId: getMarketCoins
+      tags: [market]
+      summary: Get ranked cryptocurrency prices
+      parameters:
+        - in: query
+          name: range
+          required: true
+          schema:
+            type: integer
+            enum: [100, 200, 300, 500, 1000]
+      responses:
+        "200":
+          description: Ranked market data
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MarketSnapshot"
+  /market/coins/history:
+    get:
+      operationId: getMarketCoinHistory
+      tags: [market]
+      summary: Get recent price candles for a ranked coin
+      parameters:
+        - in: query
+          name: rank
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 1000
+        - in: query
+          name: period
+          required: true
+          schema:
+            type: string
+            enum: [15m, 1h, 4h, 1d, 1w]
+      responses:
+        "200":
+          description: Recent exchange candles for the selected coin
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MarketCoinHistory"
+        "404":
+          description: No supported exchange pair exists for this coin
+        "502":
+          description: The exchange market data is temporarily unavailable
+  /alerts/dashboard:
+    get:
+      operationId: getAlertsDashboard
+      tags: [alerts]
+      summary: Get alert dashboard summary
+      responses:
+        "200":
+          description: Dashboard summary
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AlertsDashboard"
+  /alerts:
+    get:
+      operationId: listAlerts
+      tags: [alerts]
+      summary: List recent alert reports
+      parameters:
+        - in: query
+          name: limit
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 50
+      responses:
+        "200":
+          description: Recent market alerts
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Alert"
+  /settings:
+    get:
+      operationId: getAlertSettings
+      tags: [alerts]
+      summary: Get alert preferences
+      responses:
+        "200":
+          description: Current alert preferences
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AlertSettings"
+    put:
+      operationId: updateAlertSettings
+      tags: [alerts]
+      summary: Update alert preferences
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AlertSettingsInput"
+      responses:
+        "200":
+          description: Updated alert preferences
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AlertSettings"
+  /telegram/status:
+    get:
+      operationId: getTelegramStatus
+      tags: [telegram]
+      summary: Get Telegram bot connection status
+      responses:
+        "200":
+          description: Telegram connection status
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TelegramStatus"
 components:
+  securitySchemes:
+    telegramInitData:
+      type: http
+      scheme: bearer
+      bearerFormat: Telegram WebApp initData
   schemas:
     HealthStatus:
       type: object
@@ -33,4 +169,94 @@ components:
           type: string
       required:
         - status
+    MarketCoin:
+      type: object
+      required: [symbol, name, rank, priceUsd, change24h, marketCapUsd, image]
+      properties:
+        symbol: { type: string }
+        name: { type: string }
+        rank: { type: integer }
+        priceUsd: { type: number }
+        change24h: { type: number }
+        marketCapUsd: { type: number }
+        image: { type: string }
+    MarketSnapshot:
+      type: object
+      required: [range, updatedAt, coins]
+      properties:
+        range: { type: integer, enum: [100, 200, 300, 500, 1000] }
+        updatedAt: { type: string, format: date-time }
+        coins:
+          type: array
+          items: { $ref: "#/components/schemas/MarketCoin" }
+    MarketHistoryPoint:
+      type: object
+      required: [timestamp, priceUsd]
+      properties:
+        timestamp: { type: string, format: date-time }
+        priceUsd: { type: number }
+    MarketCoinHistory:
+      type: object
+      required: [rank, symbol, name, period, exchange, quoteAsset, points]
+      properties:
+        rank: { type: integer }
+        symbol: { type: string }
+        name: { type: string }
+        period: { type: string, enum: [15m, 1h, 4h, 1d, 1w] }
+        exchange: { type: string }
+        quoteAsset: { type: string, enum: [USDT, USDC] }
+        points:
+          type: array
+          items: { $ref: "#/components/schemas/MarketHistoryPoint" }
+    Alert:
+      type: object
+      required: [id, kind, symbol, name, occurredAt, telegramSent]
+      properties:
+        id: { type: string }
+        kind: { type: string, enum: [price, liquidation] }
+        symbol: { type: string }
+        name: { type: string }
+        rank: { type: ["integer", "null"] }
+        priceUsd: { type: ["number", "null"] }
+        changePct: { type: ["number", "null"] }
+        notionalUsd: { type: ["number", "null"] }
+        direction: { type: ["string", "null"] }
+        occurredAt: { type: string, format: date-time }
+        telegramSent: { type: boolean }
+    AlertsDashboard:
+      type: object
+      required: [marketCoins, activeRules, alertsToday, telegramConnected, bitcoinChangePct, totalMarketCapUsd]
+      properties:
+        marketCoins: { type: integer }
+        activeRules: { type: integer }
+        alertsToday: { type: integer }
+        telegramConnected: { type: boolean }
+        bitcoinChangePct: { type: number }
+        totalMarketCapUsd: { type: number }
+    AlertSettings:
+      type: object
+      required: [rankLimit, changeThresholdPct, minLiquidationUsd, watchPrice, watchLiquidations, updatedAt]
+      properties:
+        rankLimit: { type: integer, enum: [100, 200, 300, 500, 1000] }
+        changeThresholdPct: { type: number, minimum: 0.1, maximum: 100 }
+        minLiquidationUsd: { type: number, minimum: 1000 }
+        watchPrice: { type: boolean }
+        watchLiquidations: { type: boolean }
+        updatedAt: { type: string, format: date-time }
+    AlertSettingsInput:
+      type: object
+      required: [rankLimit, changeThresholdPct, minLiquidationUsd, watchPrice, watchLiquidations]
+      properties:
+        rankLimit: { type: integer, enum: [100, 200, 300, 500, 1000] }
+        changeThresholdPct: { type: number, minimum: 0.1, maximum: 100 }
+        minLiquidationUsd: { type: number, minimum: 1000 }
+        watchPrice: { type: boolean }
+        watchLiquidations: { type: boolean }
+    TelegramStatus:
+      type: object
+      required: [connected, botUsername, miniAppConfigured]
+      properties:
+        connected: { type: boolean }
+        botUsername: { type: ["string", "null"] }
+        miniAppConfigured: { type: boolean }
 
