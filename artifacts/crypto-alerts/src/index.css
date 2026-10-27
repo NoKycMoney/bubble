@@ -304,6 +304,13 @@ button, input, select { font: inherit; }
 .stamp-ring:after { inset:-6px;border-style:dashed;opacity:.55; }
 .stamp-sweep { position:absolute;width:2px;height:23px;background:#a2d8ba;left:28px;top:7px;transform-origin:bottom center;opacity:.8; }
 .metrics-grid { display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:24px; }
+.metrics-grid-compact { grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:16px 0 0; }
+.metrics-grid-compact .metric { min-height:68px;padding:10px 12px; }
+.metrics-grid-compact .metric-top { gap:6px;font-size:9px; }
+.metrics-grid-compact .metric-icon svg { width:14px;height:14px; }
+.metrics-grid-compact .metric-value { margin-top:6px;font-size:18px; }
+.metrics-grid-compact .metric-extra { margin-top:3px;font-size:8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis; }
+.metrics-grid-compact .metric:after { width:74px;height:74px;right:-20px;top:-38px; }
 .metric { min-height:118px;padding:16px 18px 14px;position:relative;overflow:hidden; }
 .metric:after { content:"";position:absolute;right:-25px;top:-45px;width:100px;height:100px;border:1px solid rgba(143,172,162,.08);border-radius:50%;box-shadow:0 0 0 12px rgba(143,172,162,.018),0 0 0 25px rgba(143,172,162,.014);pointer-events:none; }
 .metric-top { display:flex;align-items:center;gap:9px;color:#86939f;font-size:11px;font-weight:600; }
@@ -330,6 +337,11 @@ button, input, select { font: inherit; }
 .range-option.selected { color:#a4d9ba;background:#2b4037;border-color:#426251; }
 .change-sort-button { display:flex;flex:none;align-items:center;justify-content:center;gap:6px;padding:7px 10px;border:1px solid rgba(119,155,133,.2);border-radius:7px;color:#91a69a;background:rgba(16,31,22,.72);font:10px var(--app-font-mono);white-space:nowrap;cursor:pointer;transition:color .16s,border-color .16s,background .16s; }
 .change-sort-button:hover,.change-sort-button.active { color:#a9edc0;border-color:rgba(56,214,122,.45);background:rgba(34,111,61,.28); }
+.table-timeframes { margin:0 22px 12px;padding:5px;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;border:1px solid rgba(79,140,101,.22);border-radius:9px;background:rgba(4,14,8,.7); }
+.table-timeframe { min-width:0;padding:7px 5px;border:1px solid transparent;border-radius:6px;background:transparent;color:#82958a;font:10px var(--app-font-mono);white-space:nowrap;cursor:pointer;transition:color .16s,border-color .16s,background .16s; }
+.table-timeframe:hover { color:#c4e5cf;background:rgba(47,95,63,.22); }
+.table-timeframe.selected { color:#a8e8bd;border-color:rgba(62,201,111,.35);background:rgba(35,103,57,.3); }
+.table-timeframe:focus-visible { outline:2px solid #45e891;outline-offset:1px; }
 .coin-table-wrap { max-height:540px;overflow:auto;overscroll-behavior:contain;overscroll-behavior-x:contain;-webkit-overflow-scrolling:touch; }
 .coin-table { width:100%;border-collapse:collapse;text-align:left;min-width:960px; }
 .coin-table thead { background:#1d232d; }
@@ -511,6 +523,11 @@ button, input, select { font: inherit; }
   .metric-top { gap:7px;font-size:9px; }
   .metric-value { font-size:21px;margin-top:11px; }
   .metric-extra { font-size:9px; }
+  .metrics-grid-compact { grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin:12px 0 0; }
+  .metrics-grid-compact .metric { min-height:58px;padding:8px 9px; }
+  .metrics-grid-compact .metric-top { gap:5px;font-size:8px; }
+  .metrics-grid-compact .metric-value { margin-top:4px;font-size:16px; }
+  .metrics-grid-compact .metric-extra { margin-top:2px;font-size:7px; }
   .content-grid { grid-template-columns:1fr;gap:13px; }
   .market-column,.settings-column { gap:13px; }
   .settings-column { display:contents; }
@@ -525,6 +542,8 @@ button, input, select { font: inherit; }
   .range-options { flex:1;min-width:0;width:auto;justify-content:space-between;gap:1px; }
   .range-option { padding:6px 5px; }
   .change-sort-button { gap:4px;padding:7px 8px;font-size:9px; }
+  .table-timeframes { margin:0 15px 10px;padding:4px;gap:2px; }
+  .table-timeframe { padding:7px 2px;font-size:9px; }
   .coin-table th:first-child,.coin-table td:first-child { padding-left:6px;padding-right:3px; }
   .coin-table th:last-child,.coin-table td:last-child { padding-right:15px; }
   .coin-table td { padding-top:10px;padding-bottom:10px; }

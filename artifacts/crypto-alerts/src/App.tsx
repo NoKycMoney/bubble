@@ -4,6 +4,7 @@ import { Activity, ArrowDownRight, ArrowUpRight, Bell, Check, ChevronDown, Circl
 import { Alert, AlertSettings } from '@workspace/api-client-react';
 import type { GetMarketCoinMovementsParams } from '@workspace/api-client-react';
 import BubbleMode from '@/components/BubbleMode';
+import { getRankRangeBounds, RANK_RANGES, rankRangeLabel, type RankRange } from '@/lib/rank-range';
 import {
   getGetAlertSettingsQueryKey,
   getGetAlertsDashboardQueryKey,
@@ -40,9 +41,15 @@ setAuthTokenGetter(() => {
   return window.Telegram?.WebApp?.initData || null;
 });
 
-const RANGES = [100, 200, 300, 500, 1000] as const;
-type RankRange = typeof RANGES[number];
 const BOT_USERNAME = 'cryptobubbl_bot';
+type TablePeriod = GetMarketCoinMovementsParams['period'];
+const TABLE_PERIODS: { value: TablePeriod; label: string }[] = [
+  { value: '15m', label: '15 мин' },
+  { value: '1h', label: '1 час' },
+  { value: '4h', label: '4 часа' },
+  { value: '1d', label: '1 день' },
+  { value: '1w', label: '7 дней' },
+];
 const blankSettings: AlertSettings = {
   rankLimit: 100,
   changeThresholdPct: 5,
@@ -117,6 +124,7 @@ function AppHome() {
   const [savedNotice, setSavedNotice] = useState(false);
   const [bubbleMode, setBubbleMode] = useState(true);
   const [sortByChanges, setSortByChanges] = useState(false);
+  const [sortPeriod, setSortPeriod] = useState<TablePeriod>('1d');
   const market = useGetMarketCoins({ range }, { query: { refetchInterval: 90_000 } });
   const movementRange = range as GetMarketCoinMovementsParams['range'];
   const params15m: GetMarketCoinMovementsParams = { range: movementRange, period: '15m' };
@@ -186,6 +194,11 @@ function AppHome() {
     });
   };
   const marketCoins = market.data?.coins ?? [];
+  const rangeBounds = getRankRangeBounds(range);
+  const visibleMarketCoins = useMemo(
+    () => marketCoins.filter(coin => coin.rank >= rangeBounds.start && coin.rank <= rangeBounds.end),
+    [marketCoins, rangeBounds.end, rangeBounds.start],
+  );
   const changes15mByRank = useMemo(
     () => new Map(movements15m.data?.coins.map(coin => [coin.rank, coin.changePct]) ?? []),
     [movements15m.data?.coins],
@@ -203,18 +216,20 @@ function AppHome() {
     [movements1w.data?.coins],
   );
   const tableCoins = useMemo(() => {
-    if (!sortByChanges) return marketCoins;
-    const magnitude = (rank: number, dailyChange: number | null) => Math.max(
-      Math.abs(dailyChange ?? 0),
-      Math.abs(changes15mByRank.get(rank) ?? 0),
-      Math.abs(changes1hByRank.get(rank) ?? 0),
-      Math.abs(changes4hByRank.get(rank) ?? 0),
-      Math.abs(changes1wByRank.get(rank) ?? 0),
+    if (!sortByChanges) return visibleMarketCoins;
+    const changeFor = (coin: typeof visibleMarketCoins[number]) => {
+      switch (sortPeriod) {
+        case '15m': return changes15mByRank.get(coin.rank);
+        case '1h': return changes1hByRank.get(coin.rank);
+        case '4h': return changes4hByRank.get(coin.rank);
+        case '1w': return changes1wByRank.get(coin.rank);
+        default: return coin.change24h;
+      }
+    };
+    return [...visibleMarketCoins].sort((a, b) =>
+      Math.abs(changeFor(b) ?? 0) - Math.abs(changeFor(a) ?? 0) || a.rank - b.rank,
     );
-    return [...marketCoins].sort((a, b) =>
-      magnitude(b.rank, b.change24h) - magnitude(a.rank, a.change24h) || a.rank - b.rank,
-    );
-  }, [changes15mByRank, changes1hByRank, changes4hByRank, changes1wByRank, marketCoins, sortByChanges]);
+  }, [changes15mByRank, changes1hByRank, changes4hByRank, changes1wByRank, sortByChanges, sortPeriod, visibleMarketCoins]);
   const recentAlerts = alerts.data ?? [];
   const priceAlerts = recentAlerts.filter(alert => alert.kind === 'price');
   const recentLiquidations = recentAlerts.filter(alert => alert.kind === 'liquidation');
@@ -223,7 +238,7 @@ function AppHome() {
 
   return <div className="page-shell">
     {bubbleMode && <BubbleMode
-      coins={marketCoins}
+      coins={visibleMarketCoins}
       range={range}
       liquidations={recentLiquidations}
       marketLoading={market.isLoading}
@@ -245,20 +260,6 @@ function AppHome() {
       </div>
     </header>
     <main className="main-wrap">
-      <section className="intro rise-in">
-        <div className="intro-copy"><div className="eyebrow"><span className="live-dot" /> СИГНАЛЫ РЫНКА · В РЕАЛЬНОМ ВРЕМЕНИ</div><h1>Рынок в движении.<br /><em>Сигнал — без шума.</em></h1><p>Отслеживайте резкие изменения цен и крупные ликвидации. Один источник отчётов — в приложении и Telegram.</p></div>
-        <div className="intro-stamp"><div className="stamp-ring"><img src="/cryptobubbl-logo.webp" alt="Логотип CryptoBubbl" /><span className="stamp-sweep" /></div><small>РАДАР<br />ВКЛЮЧЁН</small></div>
-      </section>
-
-      <section className="metrics-grid rise-in" aria-label="Сводка рынка">
-        <Metric icon={<Coins size={16} />} label="Активов в радаре" value={number(range)} extra={`топ-${range}`} loading={dashboard.isLoading} />
-        <Metric icon={<Bell size={16} />} label="Сигналов сегодня" value={dash ? number(dash.alertsToday) : '—'} extra="за календарный день UTC" loading={dashboard.isLoading} />
-        <Metric icon={<ShieldCheck size={16} />} label="Активные правила" value={dash ? number(dash.activeRules) : '—'} extra="условия мониторинга" loading={dashboard.isLoading} />
-        <Metric icon={<TrendingUp size={16} />} label="BTC за 24 часа" value={dash ? <Direction value={dash.bitcoinChangePct} /> : '—'} extra={dash ? `капитализация ${currency(dash.totalMarketCapUsd, true)}` : 'глобальный рынок'} loading={dashboard.isLoading} />
-      </section>
-
-      {dashboard.isError && <QueryError text="Не удалось загрузить сводку рынка." retry={() => void dashboard.refetch()} />}
-
       <section className="content-grid">
         <div className="market-column">
           <section className="panel market-panel rise-in">
@@ -272,10 +273,13 @@ function AppHome() {
                 <button className="icon-button refresh-button" type="button" aria-label="Обновить рынок" data-testid="button-refresh-market" onClick={() => void market.refetch()}><RefreshCw size={16} className={market.isFetching ? 'spin' : ''} /></button>
               </div>
             </div>
-            <div className="range-bar"><div className="range-label">РАНГ АКТИВОВ</div><div className="range-options" role="group" aria-label="Диапазон ранга">{RANGES.map(value => <button key={value} type="button" className={`range-option ${range === value ? 'selected' : ''}`} onClick={() => { setRange(value); patch('rankLimit', value); }} data-testid={`button-range-${value}`}>{value}</button>)}</div><button className={`change-sort-button${sortByChanges ? ' active' : ''}`} type="button" aria-pressed={sortByChanges} title="Сначала активы с наибольшим изменением за выбранные периоды" onClick={() => setSortByChanges(current => !current)} data-testid="button-sort-changes"><TrendingUp size={14} /><span>Изменения</span></button></div>
-            {market.isError ? <QueryError text="Не удалось загрузить список активов." retry={() => void market.refetch()} /> : market.isLoading ? <SkeletonRows /> : marketCoins.length === 0 ? <EmptyState title="Активы пока не найдены" detail="Список появится после получения рыночных данных." /> :
+            <div className="range-bar"><div className="range-label">РАНГ АКТИВОВ</div><div className="range-options" role="group" aria-label="Диапазон ранга">{RANK_RANGES.map(value => <button key={value} type="button" className={`range-option ${range === value ? 'selected' : ''}`} onClick={() => { setRange(value); patch('rankLimit', value); }} data-testid={`button-range-${value}`}>{value}</button>)}</div><button className={`change-sort-button${sortByChanges ? ' active' : ''}`} type="button" aria-pressed={sortByChanges} title={`Сначала активы с наибольшим изменением за период «${TABLE_PERIODS.find(period => period.value === sortPeriod)?.label}»`} onClick={() => setSortByChanges(current => !current)} data-testid="button-sort-changes"><TrendingUp size={14} /><span>Изменения</span></button></div>
+            <div className="table-timeframes" role="group" aria-label="Период изменения для сортировки">
+              {TABLE_PERIODS.map(period => <button key={period.value} type="button" className={`table-timeframe${sortPeriod === period.value ? ' selected' : ''}`} aria-pressed={sortPeriod === period.value} title={period.value === '1d' ? '24 часа' : period.label} onClick={() => { setSortPeriod(period.value); setSortByChanges(true); }} data-testid={`button-table-period-${period.value}`}>{period.label}</button>)}
+            </div>
+            {market.isError ? <QueryError text="Не удалось загрузить список активов." retry={() => void market.refetch()} /> : market.isLoading ? <SkeletonRows /> : visibleMarketCoins.length === 0 ? <EmptyState title="Активы пока не найдены" detail="Список появится после получения рыночных данных." /> :
               <div className="coin-table-wrap" role="region" aria-label="Таблица активов. Прокрутите вправо, чтобы увидеть все периоды." tabIndex={0}><table className="coin-table"><thead><tr><th>АКТИВ</th><th>ЦЕНА</th><th>15М</th><th>1Ч</th><th>4Ч</th><th>24Ч</th><th>7Д</th><th className="cap-col">КАПИТАЛИЗАЦИЯ</th></tr></thead><tbody>{tableCoins.map(coin => <tr key={`${coin.symbol}-${coin.rank}`} data-testid={`market-coin-${coin.symbol}-${coin.rank}`}><td><div className="asset-cell"><span className="rank mono">{coin.rank}</span><CoinMark image={coin.image} symbol={coin.symbol} /><span className="asset-title"><b>{coin.name}</b><small>{coin.symbol}</small></span></div></td><td className="mono price-cell">{currency(coin.priceUsd)}</td><td><Direction value={changes15mByRank.get(coin.rank)} /></td><td><Direction value={changes1hByRank.get(coin.rank)} /></td><td><Direction value={changes4hByRank.get(coin.rank)} /></td><td><Direction value={coin.change24h} /></td><td><Direction value={changes1wByRank.get(coin.rank)} /></td><td className="mono cap-cell">{currency(coin.marketCapUsd, true)}</td></tr>)}</tbody></table></div>}
-            <div className="market-foot"><span><span className="live-dot" /> ДАННЫЕ РЫНКА</span><span>{market.data ? `${marketCoins.length} активов · ранг до ${range}` : `Топ-${range}`}</span></div>
+            <div className="market-foot"><span><span className="live-dot" /> ДАННЫЕ РЫНКА</span><span>{market.data ? `${visibleMarketCoins.length} активов · ранг ${rankRangeLabel(range)}` : `Ранг ${rankRangeLabel(range)}`}</span></div>
           </section>
           <section className="panel feed-panel rise-in">
             <div className="section-heading feed-heading"><div><span className="section-kicker">ПОСЛЕДНИЕ СОБЫТИЯ</span><h2>Сигналы цены</h2></div><span className="feed-count mono">{alerts.data ? `${priceAlerts.length.toString().padStart(2, '0')}` : '—'} <small>ЗАПИСЕЙ</small></span></div>
@@ -309,6 +313,13 @@ function AppHome() {
           </section>
         </aside>
       </section>
+      <section className="metrics-grid metrics-grid-compact rise-in" aria-label="Сводка рынка">
+        <Metric icon={<Coins size={16} />} label="Активов в радаре" value={number(rangeBounds.end - rangeBounds.start + 1)} extra={`ранг ${rankRangeLabel(range)}`} loading={dashboard.isLoading} />
+        <Metric icon={<Bell size={16} />} label="Сигналов сегодня" value={dash ? number(dash.alertsToday) : '—'} extra="за календарный день UTC" loading={dashboard.isLoading} />
+        <Metric icon={<ShieldCheck size={16} />} label="Активные правила" value={dash ? number(dash.activeRules) : '—'} extra="условия мониторинга" loading={dashboard.isLoading} />
+        <Metric icon={<TrendingUp size={16} />} label="BTC за 24 часа" value={dash ? <Direction value={dash.bitcoinChangePct} /> : '—'} extra={dash ? `капитализация ${currency(dash.totalMarketCapUsd, true)}` : 'глобальный рынок'} loading={dashboard.isLoading} />
+      </section>
+      {dashboard.isError && <QueryError text="Не удалось загрузить сводку рынка." retry={() => void dashboard.refetch()} />}
     </main>
   </div>;
 }

@@ -14,6 +14,7 @@ import type {
   MarketCoinHistoryPeriod,
   MarketMovementCoin,
 } from '@workspace/api-client-react';
+import { getRankRangeBounds, RANK_RANGES, rankRangeLabel } from '@/lib/rank-range';
 
 type BubbleModeProps = {
   coins: MarketCoin[];
@@ -56,8 +57,6 @@ const PERIODS: { value: MarketCoinHistoryPeriod; label: string }[] = [
   { value: '1d', label: '1 день' },
   { value: '1w', label: '1 неделя' },
 ];
-const RANGE_OPTIONS = [100, 200, 300, 500, 1000] as const;
-
 const numberFormat = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 2 });
 
 function signedPercent(value: number) {
@@ -102,9 +101,10 @@ function seededUnit(value: number, salt: number) {
 }
 
 function BubbleMode({ coins, range, liquidations, marketLoading, liquidationsLoading, onRangeChange, onClose }: BubbleModeProps) {
+  const rankBounds = getRankRangeBounds(range);
   const rankedCoins = useMemo(
-    () => [...coins].filter(coin => coin.rank <= range).sort((a, b) => a.rank - b.rank),
-    [coins, range],
+    () => [...coins].filter(coin => coin.rank >= rankBounds.start && coin.rank <= rankBounds.end).sort((a, b) => a.rank - b.rank),
+    [coins, rankBounds.end, rankBounds.start],
   );
   const liquidationItems = useMemo(
     () => liquidations.filter(alert => alert.kind === 'liquidation').sort((a, b) => new Date(b.occurredAt).getTime() - new Date(a.occurredAt).getTime()),
@@ -138,8 +138,8 @@ function BubbleMode({ coins, range, liquidations, marketLoading, liquidationsLoa
   const visibleCoins: MarketMovementCoin[] = useMemo(
     () => period === '1d'
       ? rankedCoins.map(coin => ({ ...coin, changePct: coin.change24h }))
-      : movementQuery.data?.coins ?? [],
-    [movementQuery.data?.coins, period, rankedCoins],
+      : (movementQuery.data?.coins ?? []).filter(coin => coin.rank >= rankBounds.start && coin.rank <= rankBounds.end),
+    [movementQuery.data?.coins, period, rankBounds.end, rankBounds.start, rankedCoins],
   );
   const movementLoading = period === '1d' ? marketLoading : movementQuery.isLoading;
   const movementHasError = period !== '1d' && movementQuery.isError;
@@ -519,16 +519,18 @@ function BubbleMode({ coins, range, liquidations, marketLoading, liquidationsLoa
             type="button"
             aria-haspopup="listbox"
             aria-expanded={rangeMenuOpen}
-            aria-label={`Выбрать диапазон активов, сейчас топ ${range}`}
+            aria-label={`Выбрать диапазон рангов, сейчас ${rankRangeLabel(range)}`}
             onClick={() => setRangeMenuOpen(open => !open)}
           >
-            <span>1 – {range}</span>
+            <span>{rankRangeLabel(range)}</span>
             <ChevronDown size={15} className={rangeMenuOpen ? 'is-open' : ''} />
           </button>
           {rangeMenuOpen && (
             <div ref={rangeMenuRef} className="bubble-range-menu" role="listbox" aria-label="Диапазон активов">
               <div className="bubble-range-menu-heading"><span>ДИАПАЗОН</span><span>АКТИВОВ</span></div>
-              {RANGE_OPTIONS.map(value => (
+              {RANK_RANGES.map(value => {
+                const bounds = getRankRangeBounds(value);
+                return (
                 <button
                   key={value}
                   type="button"
@@ -541,10 +543,11 @@ function BubbleMode({ coins, range, liquidations, marketLoading, liquidationsLoa
                   }}
                 >
                   <span className="bubble-range-radio" />
-                  <strong>1 – {value}</strong>
-                  {range === value && <span className="bubble-range-current">топ</span>}
+                  <strong>{rankRangeLabel(value)}</strong>
+                  <span className="bubble-range-current">{bounds.end - bounds.start + 1}</span>
                 </button>
-              ))}
+                );
+              })}
             </div>
           )}
         </div>
@@ -557,7 +560,7 @@ function BubbleMode({ coins, range, liquidations, marketLoading, liquidationsLoa
       {!selected ? (
         <>
           <div className="bubble-map-meta">
-            <div><span className="bubble-live-dot" /> РАНГ ДО {range}<span className="bubble-meta-divider" />{visibleCoins.length} АКТИВОВ</div>
+            <div><span className="bubble-live-dot" /> РАНГ {rankRangeLabel(range)}<span className="bubble-meta-divider" />{visibleCoins.length} АКТИВОВ</div>
             <p><Move size={13} /> Перетаскивайте монеты · нажмите для графика</p>
           </div>
           <section className="liquidation-bubble-lane" aria-label="Крупные ликвидации">
