@@ -1,1 +1,1 @@
-- [Crypto market scope](crypto-market-scope.md) — Binance USDT-M only; “500+” means “400-500+”; Telegram start/stop controls delivery; Bubble starts off.
+- [Crypto market scope](crypto-market-scope.md) — Binance USDT-M only; Telegram delivery is independent of the app; production uses a Reserved VM for background monitoring.
