@@ -127,7 +127,7 @@ function AppHome() {
   const [range, setRange] = useState<RankRange>(100);
   const [draft, setDraft] = useState<AlertSettings>(blankSettings);
   const [savedNotice, setSavedNotice] = useState(false);
-  const [bubbleMode, setBubbleMode] = useState(true);
+  const [bubbleMode, setBubbleMode] = useState(false);
   const [sortByChanges, setSortByChanges] = useState(false);
   const [sortPeriod, setSortPeriod] = useState<TablePeriod>('1d');
   const market = useGetMarketCoins({ range }, { query: { refetchInterval: 90_000 } });
@@ -228,10 +228,15 @@ function AppHome() {
   }), [changes15mByRank, changes1hByRank, changes4hByRank, changes1wByRank]);
   const tableCoins = useMemo(() => {
     if (!sortByChanges) return visibleMarketCoins;
-    return [...visibleMarketCoins].sort((a, b) =>
-      Math.abs(getChangeForPeriod(b, sortPeriod, changesByPeriod) ?? 0)
-      - Math.abs(getChangeForPeriod(a, sortPeriod, changesByPeriod) ?? 0) || a.rank - b.rank,
-    );
+    return [...visibleMarketCoins].sort((a, b) => {
+      const aChange = getChangeForPeriod(a, sortPeriod, changesByPeriod);
+      const bChange = getChangeForPeriod(b, sortPeriod, changesByPeriod);
+      const aHasChange = typeof aChange === 'number' && Number.isFinite(aChange);
+      const bHasChange = typeof bChange === 'number' && Number.isFinite(bChange);
+      if (aHasChange !== bHasChange) return aHasChange ? -1 : 1;
+      if (!aHasChange || !bHasChange) return a.rank - b.rank;
+      return Math.abs(bChange) - Math.abs(aChange) || a.rank - b.rank;
+    });
   }, [changesByPeriod, sortByChanges, sortPeriod, visibleMarketCoins]);
   const recentAlerts = alerts.data ?? [];
   const priceAlerts = recentAlerts.filter(alert => alert.kind === 'price');
@@ -277,9 +282,9 @@ function AppHome() {
                 <button className="icon-button refresh-button" type="button" aria-label="Обновить рынок" data-testid="button-refresh-market" onClick={() => void market.refetch()}><RefreshCw size={16} className={market.isFetching ? 'spin' : ''} /></button>
               </div>
             </div>
-            <div className="range-bar"><div className="range-label">РАНГ АКТИВОВ</div><div className="range-options" role="group" aria-label="Диапазон ранга">{RANK_RANGES.map(value => <button key={value} type="button" className={`range-option ${range === value ? 'selected' : ''}`} onClick={() => { setRange(value); patch('rankLimit', value); }} data-testid={`button-range-${value}`}>{value}</button>)}</div><button className={`change-sort-button${sortByChanges ? ' active' : ''}`} type="button" aria-pressed={sortByChanges} title={`Сначала активы с наибольшим изменением за период «${TABLE_PERIODS.find(period => period.value === sortPeriod)?.label}»`} onClick={() => setSortByChanges(true)} data-testid="button-sort-changes"><TrendingUp size={14} /><span>Изменения</span></button></div>
+            <div className="range-bar"><div className="range-label">РАНГ АКТИВОВ</div><div className="range-options" role="group" aria-label="Диапазон ранга">{RANK_RANGES.map(value => <button key={value} type="button" className={`range-option ${range === value ? 'selected' : ''}`} onClick={() => { setRange(value); patch('rankLimit', value); }} data-testid={`button-range-${value}`}>{value}</button>)}</div><button className={`change-sort-button${sortByChanges ? ' active' : ''}`} type="button" aria-pressed={sortByChanges} title={sortByChanges ? 'Показать активы в порядке ранга' : `Сначала активы с наибольшим ростом или падением за период «${selectedTablePeriod.label}»`} onClick={() => setSortByChanges(current => !current)} data-testid="button-sort-changes"><TrendingUp size={14} /><span>{sortByChanges ? 'Сбросить' : 'Изменения'}</span></button></div>
             <div className="table-timeframes" role="group" aria-label="Период изменения для сортировки">
-              {TABLE_PERIODS.map(period => <button key={period.value} type="button" className={`table-timeframe${sortPeriod === period.value ? ' selected' : ''}`} aria-pressed={sortPeriod === period.value} title={period.value === '1d' ? '24 часа' : period.label} onClick={() => { setSortPeriod(period.value); setSortByChanges(true); }} data-testid={`button-table-period-${period.value}`}>{period.label}</button>)}
+              {TABLE_PERIODS.map(period => <button key={period.value} type="button" className={`table-timeframe${sortPeriod === period.value ? ' selected' : ''}`} aria-pressed={sortPeriod === period.value} title={period.value === '1d' ? '24 часа' : period.label} onClick={() => { setSortPeriod(period.value); setSortByChanges(false); }} data-testid={`button-table-period-${period.value}`}>{period.label}</button>)}
             </div>
             {market.isError ? <QueryError text="Не удалось загрузить список активов." retry={() => void market.refetch()} /> : market.isLoading ? <SkeletonRows /> : visibleMarketCoins.length === 0 ? <EmptyState title="Активы пока не найдены" detail="Список появится после получения рыночных данных." /> :
               <div className="coin-table-wrap" role="region" aria-label={`Таблица активов. Период изменения: ${selectedTablePeriod.label}.`} tabIndex={0}><table className="coin-table"><thead><tr><th>АКТИВ</th><th>ЦЕНА</th><th>{selectedTablePeriod.column}</th><th className="cap-col"><span className="cap-heading-full">КАПИТАЛИЗАЦИЯ</span><span className="cap-heading-short">КАПИТАЛИЗ.</span></th></tr></thead><tbody>{tableCoins.map(coin => <tr key={`${coin.symbol}-${coin.rank}`} data-testid={`market-coin-${coin.symbol}-${coin.rank}`}><td><div className="asset-cell"><span className="rank mono">{coin.rank}</span><CoinMark image={coin.image} symbol={coin.symbol} /><span className="asset-title"><b>{coin.name}</b><small>{coin.symbol}</small></span></div></td><td className="mono price-cell">{currency(coin.priceUsd)}</td><td><Direction value={getChangeForPeriod(coin, sortPeriod, changesByPeriod)} /></td><td className="mono cap-cell">{currency(coin.marketCapUsd, true)}</td></tr>)}</tbody></table></div>}
