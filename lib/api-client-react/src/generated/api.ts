@@ -30,10 +30,12 @@ import type {
   AlertSettingsInput,
   AlertsDashboard,
   GetMarketCoinHistoryParams,
+  GetMarketCoinMovementsParams,
   GetMarketCoinsParams,
   HealthStatus,
   ListAlertsParams,
   MarketCoinHistory,
+  MarketMovementSnapshot,
   MarketSnapshot,
   TelegramStatus
 } from './api.schemas';
@@ -263,6 +265,114 @@ export function useGetMarketCoins<TData = Awaited<ReturnType<typeof getMarketCoi
  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
 
   const queryOptions = getGetMarketCoinsQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getGetMarketCoinMovementsUrl = (params: GetMarketCoinMovementsParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/market/coins/movements?${stringifiedParams}` : `/api/market/coins/movements`
+}
+
+/**
+ * @summary Get ranked coin changes for a selected time period
+ */
+export const getMarketCoinMovements = async (params: GetMarketCoinMovementsParams, options?: Parameters<typeof customFetch>[1]): Promise<MarketMovementSnapshot> => {
+
+  return customFetch<MarketMovementSnapshot>(getGetMarketCoinMovementsUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetMarketCoinMovementsQueryKey = (params?: GetMarketCoinMovementsParams,) => {
+    return [
+    `/api/market/coins/movements`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getGetMarketCoinMovementsQueryOptions = <TData = Awaited<ReturnType<typeof getMarketCoinMovements>>, TError = ErrorType<void>>(params: GetMarketCoinMovementsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMarketCoinMovements>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetMarketCoinMovementsQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getMarketCoinMovements>>> = ({ signal }) => getMarketCoinMovements(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getMarketCoinMovements>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetMarketCoinMovementsQueryResult = NonNullable<Awaited<ReturnType<typeof getMarketCoinMovements>>>
+export type GetMarketCoinMovementsQueryError = ErrorType<void>
+
+
+export function useGetMarketCoinMovements<TData = Awaited<ReturnType<typeof getMarketCoinMovements>>, TError = ErrorType<void>>(
+ params: GetMarketCoinMovementsParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMarketCoinMovements>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getMarketCoinMovements>>,
+          TError,
+          Awaited<ReturnType<typeof getMarketCoinMovements>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetMarketCoinMovements<TData = Awaited<ReturnType<typeof getMarketCoinMovements>>, TError = ErrorType<void>>(
+ params: GetMarketCoinMovementsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMarketCoinMovements>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getMarketCoinMovements>>,
+          TError,
+          Awaited<ReturnType<typeof getMarketCoinMovements>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetMarketCoinMovements<TData = Awaited<ReturnType<typeof getMarketCoinMovements>>, TError = ErrorType<void>>(
+ params: GetMarketCoinMovementsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMarketCoinMovements>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary Get ranked coin changes for a selected time period
+ */
+
+export function useGetMarketCoinMovements<TData = Awaited<ReturnType<typeof getMarketCoinMovements>>, TError = ErrorType<void>>(
+ params: GetMarketCoinMovementsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMarketCoinMovements>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetMarketCoinMovementsQueryOptions(params,options)
 
   const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 

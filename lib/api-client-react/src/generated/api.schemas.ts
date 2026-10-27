@@ -36,6 +36,47 @@ export interface MarketSnapshot {
   coins: MarketCoin[];
 }
 
+export interface MarketMovementCoin {
+  symbol: string;
+  name: string;
+  rank: number;
+  priceUsd: number;
+  change24h: number;
+  marketCapUsd: number;
+  image: string;
+  /** @nullable */
+  changePct: number | null;
+}
+
+export type MarketMovementSnapshotRange = typeof MarketMovementSnapshotRange[keyof typeof MarketMovementSnapshotRange];
+
+
+export const MarketMovementSnapshotRange = {
+  NUMBER_100: 100,
+  NUMBER_200: 200,
+  NUMBER_300: 300,
+  NUMBER_500: 500,
+  NUMBER_1000: 1000,
+} as const;
+
+export type MarketMovementSnapshotPeriod = typeof MarketMovementSnapshotPeriod[keyof typeof MarketMovementSnapshotPeriod];
+
+
+export const MarketMovementSnapshotPeriod = {
+  '15m': '15m',
+  '1h': '1h',
+  '4h': '4h',
+  '1d': '1d',
+  '1w': '1w',
+} as const;
+
+export interface MarketMovementSnapshot {
+  range: MarketMovementSnapshotRange;
+  period: MarketMovementSnapshotPeriod;
+  updatedAt: string;
+  coins: MarketMovementCoin[];
+}
+
 export interface MarketHistoryPoint {
   timestamp: string;
   priceUsd: number;
@@ -175,6 +216,33 @@ export const GetMarketCoinsRange = {
   NUMBER_300: 300,
   NUMBER_500: 500,
   NUMBER_1000: 1000,
+} as const;
+
+export type GetMarketCoinMovementsParams = {
+range: GetMarketCoinMovementsRange;
+period: GetMarketCoinMovementsPeriod;
+};
+
+export type GetMarketCoinMovementsRange = typeof GetMarketCoinMovementsRange[keyof typeof GetMarketCoinMovementsRange];
+
+
+export const GetMarketCoinMovementsRange = {
+  NUMBER_100: 100,
+  NUMBER_200: 200,
+  NUMBER_300: 300,
+  NUMBER_500: 500,
+  NUMBER_1000: 1000,
+} as const;
+
+export type GetMarketCoinMovementsPeriod = typeof GetMarketCoinMovementsPeriod[keyof typeof GetMarketCoinMovementsPeriod];
+
+
+export const GetMarketCoinMovementsPeriod = {
+  '15m': '15m',
+  '1h': '1h',
+  '4h': '4h',
+  '1d': '1d',
+  '1w': '1w',
 } as const;
 
 export type GetMarketCoinHistoryParams = {

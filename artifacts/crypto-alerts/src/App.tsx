@@ -159,7 +159,19 @@ function AppHome() {
   const connected = telegram.data?.connected ?? dash?.telegramConnected ?? false;
 
   return <div className="page-shell">
-    {bubbleMode && <BubbleMode coins={marketCoins} range={range} liquidations={recentLiquidations} marketLoading={market.isLoading} liquidationsLoading={alerts.isLoading} onClose={() => setBubbleMode(false)} />}
+    {bubbleMode && <BubbleMode
+      coins={marketCoins}
+      range={range}
+      liquidations={recentLiquidations}
+      marketLoading={market.isLoading}
+      liquidationsLoading={alerts.isLoading}
+      onRangeChange={value => {
+        const nextRange = value as RankRange;
+        setRange(nextRange);
+        patch('rankLimit', nextRange);
+      }}
+      onClose={() => setBubbleMode(false)}
+    />}
     <header className="topbar">
       <div className="brand"><div className="brand-mark"><img src="/cryptobubbl-logo.webp" alt="" /></div><div><div className="brand-name">Crypto<span>Bubbl</span></div><small>@{BOT_USERNAME}</small></div></div>
       <div className="topbar-right">

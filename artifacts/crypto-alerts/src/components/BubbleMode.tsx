@@ -1,10 +1,19 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
-import { ArrowDownRight, ArrowLeft, ArrowUpRight, Clock3, Move, X } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent } from 'react';
+import { ArrowDownRight, ArrowLeft, ArrowUpRight, ChevronDown, Clock3, Move, X } from 'lucide-react';
 import {
   getGetMarketCoinHistoryQueryKey,
+  getGetMarketCoinMovementsQueryKey,
   useGetMarketCoinHistory,
+  useGetMarketCoinMovements,
 } from '@workspace/api-client-react';
-import type { Alert, GetMarketCoinHistoryParams, MarketCoin, MarketCoinHistoryPeriod } from '@workspace/api-client-react';
+import type {
+  Alert,
+  GetMarketCoinHistoryParams,
+  GetMarketCoinMovementsParams,
+  MarketCoin,
+  MarketCoinHistoryPeriod,
+  MarketMovementCoin,
+} from '@workspace/api-client-react';
 
 type BubbleModeProps = {
   coins: MarketCoin[];
@@ -12,10 +21,20 @@ type BubbleModeProps = {
   liquidations: Alert[];
   marketLoading: boolean;
   liquidationsLoading: boolean;
+  onRangeChange: (range: number) => void;
   onClose: () => void;
 };
 
 type BubblePosition = { x: number; y: number };
+type BubbleLayout = BubblePosition & {
+  coin: MarketMovementCoin;
+  size: number;
+  intensity: number;
+  driftX: number;
+  driftY: number;
+  duration: number;
+  delay: number;
+};
 type DragState = {
   pointerId: number;
   rank: number;
@@ -37,6 +56,7 @@ const PERIODS: { value: MarketCoinHistoryPeriod; label: string }[] = [
   { value: '1d', label: '1 день' },
   { value: '1w', label: '1 неделя' },
 ];
+const RANGE_OPTIONS = [100, 200, 300, 500, 1000] as const;
 
 const numberFormat = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 2 });
 
@@ -76,8 +96,13 @@ function liquidationBubbleSize(alert: Alert, count: number) {
   return Math.round(Math.max(58, scaled - Math.max(0, count - 8) * 1.25));
 }
 
-function BubbleMode({ coins, range, liquidations, marketLoading, liquidationsLoading, onClose }: BubbleModeProps) {
-  const visibleCoins = useMemo(
+function seededUnit(value: number, salt: number) {
+  const raw = Math.sin((value + salt) * 12.9898) * 43758.5453;
+  return raw - Math.floor(raw);
+}
+
+function BubbleMode({ coins, range, liquidations, marketLoading, liquidationsLoading, onRangeChange, onClose }: BubbleModeProps) {
+  const rankedCoins = useMemo(
     () => [...coins].filter(coin => coin.rank <= range).sort((a, b) => a.rank - b.rank),
     [coins, range],
   );
@@ -87,15 +112,96 @@ function BubbleMode({ coins, range, liquidations, marketLoading, liquidationsLoa
   );
   const [selected, setSelected] = useState<MarketCoin | null>(null);
   const [period, setPeriod] = useState<MarketCoinHistoryPeriod>('1d');
+  const [rangeMenuOpen, setRangeMenuOpen] = useState(false);
   const [positions, setPositions] = useState<Record<number, BubblePosition>>({});
-  const [viewportWidth, setViewportWidth] = useState(() => window.innerWidth);
-  const columns = Math.max(4, Math.min(14, Math.floor(viewportWidth / 92)));
-  const rowHeight = 78;
-  const fieldHeight = Math.max(500, Math.ceil(visibleCoins.length / columns) * rowHeight + 8);
+  const [fieldSize, setFieldSize] = useState({ width: 0, height: 0 });
+  const [draggingRank, setDraggingRank] = useState<number | null>(null);
   const fieldRef = useRef<HTMLDivElement>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
+  const rangeButtonRef = useRef<HTMLButtonElement>(null);
+  const rangeMenuRef = useRef<HTMLDivElement>(null);
   const dragRef = useRef<DragState | null>(null);
   const suppressClickUntilRef = useRef(0);
+
+  const movementParams: GetMarketCoinMovementsParams = {
+    range: range as GetMarketCoinMovementsParams['range'],
+    period,
+  };
+  const movementQuery = useGetMarketCoinMovements(movementParams, {
+    query: {
+      enabled: !selected && period !== '1d',
+      queryKey: getGetMarketCoinMovementsQueryKey(movementParams),
+      staleTime: 60_000,
+      refetchInterval: 90_000,
+    },
+  });
+  const visibleCoins: MarketMovementCoin[] = useMemo(
+    () => period === '1d'
+      ? rankedCoins.map(coin => ({ ...coin, changePct: coin.change24h }))
+      : movementQuery.data?.coins ?? [],
+    [movementQuery.data?.coins, period, rankedCoins],
+  );
+  const movementLoading = period === '1d' ? marketLoading : movementQuery.isLoading;
+  const movementHasError = period !== '1d' && movementQuery.isError;
+
+  const bubbleLayouts = useMemo<BubbleLayout[]>(() => {
+    const count = visibleCoins.length;
+    const { width, height } = fieldSize;
+    if (!count || width <= 0 || height <= 0) return [];
+
+    const columns = Math.max(1, Math.ceil(Math.sqrt((count * width) / height)));
+    const rows = Math.ceil(count / columns);
+    const cellWidth = width / columns;
+    const cellHeight = height / rows;
+    const cellSize = Math.min(cellWidth, cellHeight);
+    const maximumDiameter = Math.max(7, cellSize * 0.88);
+    const minimumDiameter = Math.max(6, maximumDiameter * 0.48);
+    const maximumChange = Math.max(
+      ...visibleCoins.map(coin => Math.abs(coin.changePct ?? 0)),
+      0,
+    );
+    const shuffledCellByRank = new Map(
+      [...visibleCoins]
+        .sort((a, b) => seededUnit(a.rank, 7) - seededUnit(b.rank, 7))
+        .map((coin, index) => [coin.rank, index]),
+    );
+
+    return visibleCoins.map((coin, index) => {
+      const magnitude = Math.abs(coin.changePct ?? 0);
+      const intensity = maximumChange > 0
+        ? Math.log1p(magnitude) / Math.log1p(maximumChange)
+        : 0;
+      const size = minimumDiameter + intensity * (maximumDiameter - minimumDiameter);
+      const cell = shuffledCellByRank.get(coin.rank) ?? index;
+      const column = cell % columns;
+      const row = Math.floor(cell / columns);
+      const xJitter = (seededUnit(coin.rank, 1) - 0.5) * cellWidth * 0.1;
+      const yJitter = (seededUnit(coin.rank, 2) - 0.5) * cellHeight * 0.1;
+      const x = (column + 0.5) * cellWidth + xJitter;
+      const y = (row + 0.5) * cellHeight + yJitter;
+      const availableDrift = Math.max(0, (cellSize - size) / 2 - 1);
+      const driftLimit = Math.min(5, availableDrift * 0.7);
+      const driftX = (seededUnit(coin.rank, 3) * 2 - 1) * driftLimit;
+      const driftY = (seededUnit(coin.rank, 4) * 2 - 1) * driftLimit;
+      const duration = 14 + seededUnit(coin.rank, 5) * 12;
+
+      return {
+        coin,
+        x,
+        y,
+        size,
+        intensity,
+        driftX,
+        driftY,
+        duration,
+        delay: -seededUnit(coin.rank, 6) * duration,
+      };
+    });
+  }, [fieldSize, visibleCoins]);
+  const bubbleLayoutsByRank = useMemo(
+    () => new Map(bubbleLayouts.map(layout => [layout.coin.rank, layout])),
+    [bubbleLayouts],
+  );
 
   const historyParams: GetMarketCoinHistoryParams = {
     rank: selected?.rank ?? 1,
@@ -109,44 +215,39 @@ function BubbleMode({ coins, range, liquidations, marketLoading, liquidationsLoa
     },
   });
 
-  const setInitialPositions = useCallback(() => {
+  useEffect(() => {
     const field = fieldRef.current;
-    if (!field) return;
-    const { width, height } = field.getBoundingClientRect();
-    if (!width || !height) return;
-    setPositions(current => {
-      const next = { ...current };
-      visibleCoins.forEach((coin, index) => {
-        const radius = bubbleSize(coin, visibleCoins.length) / 2;
-        if (next[coin.rank]) {
-          next[coin.rank] = {
-            x: Math.max(radius, Math.min(width - radius, next[coin.rank].x)),
-            y: Math.max(radius, Math.min(height - radius, next[coin.rank].y)),
-          };
-          return;
-        }
-        const column = index % columns;
-        const row = Math.floor(index / columns);
-        next[coin.rank] = {
-          x: (column + 0.5) * (width / columns),
-          y: row * rowHeight + rowHeight / 2,
-        };
-      });
-      return next;
-    });
-  }, [columns, rowHeight, visibleCoins]);
+    if (!field || selected) return;
+    const updateSize = () => {
+      const rect = field.getBoundingClientRect();
+      setFieldSize(current => current.width === rect.width && current.height === rect.height
+        ? current
+        : { width: rect.width, height: rect.height });
+    };
+    const observer = new ResizeObserver(updateSize);
+    observer.observe(field);
+    updateSize();
+    return () => observer.disconnect();
+  }, [selected, visibleCoins.length]);
 
   useEffect(() => {
-    setInitialPositions();
-    window.addEventListener('resize', setInitialPositions);
-    return () => window.removeEventListener('resize', setInitialPositions);
-  }, [setInitialPositions]);
+    setPositions({});
+  }, [period, range]);
 
   useEffect(() => {
-    const handleResize = () => setViewportWidth(window.innerWidth);
-    window.addEventListener('resize', handleResize);
-    return () => window.removeEventListener('resize', handleResize);
-  }, []);
+    if (!rangeMenuOpen) return;
+    const handleOutsidePointer = (event: globalThis.PointerEvent) => {
+      const target = event.target as Node;
+      if (
+        !rangeButtonRef.current?.contains(target) &&
+        !rangeMenuRef.current?.contains(target)
+      ) {
+        setRangeMenuOpen(false);
+      }
+    };
+    document.addEventListener('pointerdown', handleOutsidePointer);
+    return () => document.removeEventListener('pointerdown', handleOutsidePointer);
+  }, [rangeMenuOpen]);
 
   useEffect(() => {
     const previousOverflow = document.body.style.overflow;
@@ -158,30 +259,30 @@ function BubbleMode({ coins, range, liquidations, marketLoading, liquidationsLoa
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
-        if (selected) setSelected(null);
+        if (rangeMenuOpen) setRangeMenuOpen(false);
+        else if (selected) setSelected(null);
         else onClose();
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [onClose, selected]);
+  }, [onClose, rangeMenuOpen, selected]);
 
   const clampPosition = (rank: number, x: number, y: number) => {
-    const field = fieldRef.current;
-    if (!field) return { x, y };
-    const coin = visibleCoins.find(item => item.rank === rank);
-    const radius = coin ? bubbleSize(coin, visibleCoins.length) / 2 : 45;
-    const rect = field.getBoundingClientRect();
+    const radius = (bubbleLayoutsByRank.get(rank)?.size ?? 16) / 2;
     return {
-      x: Math.max(radius, Math.min(rect.width - radius, x)),
-      y: Math.max(radius, Math.min(rect.height - radius, y)),
+      x: Math.max(radius, Math.min(fieldSize.width - radius, x)),
+      y: Math.max(radius, Math.min(fieldSize.height - radius, y)),
     };
   };
 
-  const handlePointerDown = (event: PointerEvent<HTMLButtonElement>, coin: MarketCoin) => {
+  const handlePointerDown = (event: PointerEvent<HTMLButtonElement>, coin: MarketMovementCoin) => {
     if (event.button !== 0) return;
+    const layout = bubbleLayoutsByRank.get(coin.rank);
+    if (!layout) return;
     event.currentTarget.setPointerCapture(event.pointerId);
-    const current = positions[coin.rank] ?? { x: 0, y: 0 };
+    const current = positions[coin.rank] ?? { x: layout.x, y: layout.y };
+    setDraggingRank(coin.rank);
     dragRef.current = {
       pointerId: event.pointerId,
       rank: coin.rank,
@@ -204,8 +305,7 @@ function BubbleMode({ coins, range, liquidations, marketLoading, liquidationsLoa
     const dy = event.clientY - drag.startY;
     if (!drag.moved && Math.hypot(dx, dy) > 7) drag.moved = true;
     if (!drag.moved) return;
-    const rect = fieldRef.current?.getBoundingClientRect();
-    if (!rect) return;
+    if (!fieldSize.width || !fieldSize.height) return;
     const point = clampPosition(drag.rank, drag.origin.x + dx, drag.origin.y + dy);
     setPositions(current => ({ ...current, [drag.rank]: point }));
     const now = performance.now();
@@ -217,17 +317,18 @@ function BubbleMode({ coins, range, liquidations, marketLoading, liquidationsLoa
     drag.lastAt = now;
   };
 
-  const handlePointerUp = (event: PointerEvent<HTMLButtonElement>, coin: MarketCoin) => {
+  const handlePointerUp = (event: PointerEvent<HTMLButtonElement>, coin: MarketMovementCoin) => {
     const drag = dragRef.current;
     if (!drag || drag.pointerId !== event.pointerId) return;
     dragRef.current = null;
+    setDraggingRank(null);
     if (!drag.moved) return;
     const elapsed = Math.max(16, performance.now() - drag.lastAt);
     const vx = drag.velocityX || (event.clientX - drag.lastX) / elapsed;
     const vy = drag.velocityY || (event.clientY - drag.lastY) / elapsed;
     const distance = Math.min(72, Math.hypot(vx, vy) * 125);
     const magnitude = Math.hypot(vx, vy) || 1;
-    const current = positions[coin.rank] ?? drag.origin;
+    const current = positions[coin.rank] ?? bubbleLayoutsByRank.get(coin.rank) ?? drag.origin;
     const target = clampPosition(coin.rank, current.x + (vx / magnitude) * distance, current.y + (vy / magnitude) * distance);
     setPositions(currentPositions => ({ ...currentPositions, [coin.rank]: target }));
     suppressClickUntilRef.current = performance.now() + 300;
@@ -267,13 +368,50 @@ function BubbleMode({ coins, range, liquidations, marketLoading, liquidationsLoa
     ? (history.error as { status?: unknown }).status
     : undefined;
   const unsupported = errorStatus === 404;
+  const movementPeriodLabel = PERIODS.find(item => item.value === period)?.label ?? 'выбранный период';
 
   return (
     <section className="bubble-mode" aria-label="Режим карты рынка" role="dialog" aria-modal="true">
       <header className="bubble-topbar">
         <div className="bubble-brand">
-          <span className="bubble-brand-mark"><span /></span>
+          <span className="bubble-brand-mark"><img src="/cryptobubbl-logo.webp" alt="" /></span>
           <div><span className="bubble-eyebrow">CRYPTO BUBBL · MARKET MAP</span><h1>{selected ? selected.symbol : 'Карта рынка'}</h1></div>
+        </div>
+        <div className="bubble-range-picker">
+          <button
+            ref={rangeButtonRef}
+            className="bubble-range-trigger"
+            type="button"
+            aria-haspopup="listbox"
+            aria-expanded={rangeMenuOpen}
+            aria-label={`Выбрать диапазон активов, сейчас топ ${range}`}
+            onClick={() => setRangeMenuOpen(open => !open)}
+          >
+            <span>1 – {range}</span>
+            <ChevronDown size={15} className={rangeMenuOpen ? 'is-open' : ''} />
+          </button>
+          {rangeMenuOpen && (
+            <div ref={rangeMenuRef} className="bubble-range-menu" role="listbox" aria-label="Диапазон активов">
+              <div className="bubble-range-menu-heading"><span>ДИАПАЗОН</span><span>АКТИВОВ</span></div>
+              {RANGE_OPTIONS.map(value => (
+                <button
+                  key={value}
+                  type="button"
+                  role="option"
+                  aria-selected={range === value}
+                  className={`bubble-range-option${range === value ? ' selected' : ''}`}
+                  onClick={() => {
+                    onRangeChange(value);
+                    setRangeMenuOpen(false);
+                  }}
+                >
+                  <span className="bubble-range-radio" />
+                  <strong>1 – {value}</strong>
+                  {range === value && <span className="bubble-range-current">топ</span>}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
         <div className="bubble-top-actions">
           {selected && <button className="bubble-back" type="button" onClick={() => setSelected(null)} aria-label="Вернуться к карте"><ArrowLeft size={16} /><span>К карте</span></button>}
@@ -315,48 +453,103 @@ function BubbleMode({ coins, range, liquidations, marketLoading, liquidationsLoa
                 </div>}
           </section>
           {visibleCoins.length === 0 ? (
-            <div className="bubble-empty"><span className="bubble-empty-orbit" /><strong>{marketLoading ? 'Загружаем рынок…' : 'Пока нет активов для карты'}</strong><p>{marketLoading ? 'Получаем список монет и их изменения.' : 'Рыночные данные появятся здесь после загрузки.'}</p></div>
+            <div className="bubble-empty">
+              <span className="bubble-empty-orbit" />
+              <strong>
+                {movementLoading
+                  ? period === '4h' ? 'Рассчитываем точные 4 часа…' : 'Загружаем изменения…'
+                  : movementHasError ? 'Не удалось загрузить период' : 'Пока нет активов для карты'}
+              </strong>
+              <p>
+                {movementLoading
+                  ? period === '4h'
+                    ? 'Получаем минутные свечи Binance. Для монет без торговой пары будет нейтральный шарик.'
+                    : 'Получаем реальные изменения монет за выбранный период.'
+                  : movementHasError
+                    ? 'Проверьте соединение и попробуйте ещё раз.'
+                    : 'Рыночные данные появятся здесь после загрузки.'}
+              </p>
+              {movementHasError && <button type="button" onClick={() => void movementQuery.refetch()}>Повторить</button>}
+            </div>
           ) : (
-            <div className="bubble-field-scroll" role="region" aria-label={`Карта ${visibleCoins.length} активов`}>
-              <div ref={fieldRef} className={`bubble-field${visibleCoins.length > 200 ? ' is-dense' : ''}`} style={{ height: fieldHeight }}>
-                {visibleCoins.map(coin => {
-                  const position = positions[coin.rank];
-                  const positive = coin.change24h >= 0;
-                  const size = bubbleSize(coin, visibleCoins.length);
+            <div ref={fieldRef} className="bubble-field-scroll" role="region" aria-label={`Карта ${visibleCoins.length} активов`}>
+              <div className="bubble-field">
+                <span className="bubble-field-glow" />
+                {bubbleLayouts.map(layout => {
+                  const { coin, size } = layout;
+                  const storedPosition = positions[coin.rank] ?? layout;
+                  const radius = size / 2;
+                  const x = Math.max(radius, Math.min(fieldSize.width - radius, storedPosition.x));
+                  const y = Math.max(radius, Math.min(fieldSize.height - radius, storedPosition.y));
+                  const change = coin.changePct;
+                  const positive = change !== null && change >= 0;
+                  const neutral = change === null;
+                  const compact = size < 34;
+                  const dot = size < 20;
+                  const label = change === null ? 'нет данных' : signedPercent(change);
+                  const motionStyle = {
+                    left: x,
+                    top: y,
+                    width: size,
+                    height: size,
+                    '--drift-a': `translate(${layout.driftX}px, ${layout.driftY}px)`,
+                    '--drift-b': `translate(${-layout.driftY}px, ${layout.driftX}px)`,
+                    '--drift-c': `translate(${-layout.driftX}px, ${-layout.driftY}px)`,
+                    '--drift-d': `translate(${layout.driftY}px, ${-layout.driftX}px)`,
+                    '--drift-duration': `${layout.duration}s`,
+                    '--drift-delay': `${layout.delay}s`,
+                    '--bubble-edge-opacity': `${0.16 + layout.intensity * 0.78}`,
+                    '--bubble-halo-opacity': `${0.025 + layout.intensity * 0.2}`,
+                  } as CSSProperties;
                   return (
-                    <button
+                    <div
                       key={`${coin.symbol}-${coin.rank}`}
-                      type="button"
-                      className={`market-bubble ${positive ? 'is-up' : 'is-down'}`}
-                      style={{
-                        width: size,
-                        height: size,
-                        left: position?.x ?? '50%',
-                        top: position?.y ?? '50%',
-                        transform: 'translate(-50%, -50%)',
-                      }}
-                      onPointerDown={event => handlePointerDown(event, coin)}
-                      onPointerMove={handlePointerMove}
-                      onPointerUp={event => handlePointerUp(event, coin)}
-                      onPointerCancel={() => { dragRef.current = null; }}
-                      onClick={() => {
-                        if (performance.now() < suppressClickUntilRef.current) return;
-                        setSelected(coin);
-                      }}
-                      aria-label={`${coin.name}, ${coin.symbol}, ранг ${coin.rank}, изменение за 24 часа ${signedPercent(coin.change24h)}. Нажмите, чтобы открыть график; перетащите для перемещения.`}
-                      title={`${coin.name} · ${signedPercent(coin.change24h)}`}
+                      className={`bubble-anchor${draggingRank === coin.rank ? ' is-dragging' : ''}`}
+                      style={motionStyle}
                     >
-                      <span className="market-bubble-glint" />
-                      <span className="market-bubble-rank">#{coin.rank}</span>
-                      <strong>{coin.symbol}</strong>
-                      <span className="market-bubble-change">{signedPercent(coin.change24h)}</span>
-                    </button>
+                      <button
+                        type="button"
+                        className={`market-bubble${positive ? ' is-up' : neutral ? ' is-neutral' : ' is-down'}${compact ? ' is-compact' : ''}${dot ? ' is-dot' : ''}`}
+                        onPointerDown={event => handlePointerDown(event, coin)}
+                        onPointerMove={handlePointerMove}
+                        onPointerUp={event => handlePointerUp(event, coin)}
+                        onPointerCancel={() => { dragRef.current = null; setDraggingRank(null); }}
+                        onClick={() => {
+                          if (performance.now() < suppressClickUntilRef.current) return;
+                          setSelected(coin);
+                        }}
+                        aria-label={`${coin.name}, ${coin.symbol}, ранг ${coin.rank}, изменение за ${movementPeriodLabel}: ${label}${neutral ? '. Пара для расчёта недоступна' : ''}. Нажмите, чтобы открыть график; перетащите для перемещения.`}
+                        title={`${coin.name} · ${label} · ${movementPeriodLabel}`}
+                      >
+                        <span className="market-bubble-glint" />
+                        {!dot && coin.image && <img className="market-bubble-logo" src={coin.image} alt="" onError={event => { event.currentTarget.style.display = 'none'; }} />}
+                        {!dot && <strong>{coin.symbol}</strong>}
+                        {!compact && <span className="market-bubble-change">{label}</span>}
+                      </button>
+                    </div>
                   );
                 })}
               </div>
             </div>
           )}
-          <footer className="bubble-map-footer"><span>РАЗМЕР · КАПИТАЛИЗАЦИЯ</span><span><i className="legend-up" /> Рост <i className="legend-down" /> Падение</span><span>ДВИЖЕНИЕ · 24Ч</span></footer>
+          <footer className="bubble-map-footer">
+            <span>РАЗМЕР · СИЛА ИЗМЕНЕНИЯ</span>
+            <span><i className="legend-up" /> Рост <i className="legend-down" /> Падение <i className="legend-neutral" /> Нет данных</span>
+            <span>ПЕРИОД · {period === '1d' ? '24 Ч' : period === '1w' ? '7 ДН' : period.toUpperCase()}</span>
+          </footer>
+          <nav className="bubble-periods bubble-map-periods" aria-label="Период изменения на карте">
+            {PERIODS.map(item => (
+              <button
+                key={item.value}
+                type="button"
+                className={period === item.value ? 'selected' : ''}
+                aria-pressed={period === item.value}
+                onClick={() => setPeriod(item.value)}
+              >
+                {item.label}
+              </button>
+            ))}
+          </nav>
         </>
       ) : (
         <div className="bubble-chart-view">

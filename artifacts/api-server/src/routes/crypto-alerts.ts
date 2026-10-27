@@ -11,6 +11,8 @@ import {
   GetAlertsDashboardResponse,
   GetMarketCoinHistoryQueryParams,
   GetMarketCoinHistoryResponse,
+  GetMarketCoinMovementsQueryParams,
+  GetMarketCoinMovementsResponse,
   GetMarketCoinsQueryParams,
   GetMarketCoinsResponse,
   GetTelegramStatusResponse,
@@ -21,6 +23,7 @@ import {
 } from "@workspace/api-zod";
 import {
   getMarketCoinHistory,
+  getMarketCoinMovements,
   getMarketCoins,
   MarketHistoryUnavailableError,
 } from "../lib/market-data";
@@ -64,6 +67,43 @@ router.get("/market/coins", async (req, res): Promise<void> => {
   } catch (error) {
     req.log.error({ err: error }, "Could not load cryptocurrency market data");
     res.status(502).json({ error: "Не удалось получить котировки рынка." });
+  }
+});
+
+router.get("/market/coins/movements", async (req, res): Promise<void> => {
+  const rawRange = Array.isArray(req.query.range)
+    ? req.query.range[0]
+    : req.query.range;
+  const rawPeriod = Array.isArray(req.query.period)
+    ? req.query.period[0]
+    : req.query.period;
+  const query = GetMarketCoinMovementsQueryParams.safeParse({
+    ...req.query,
+    range: Number(rawRange),
+    period: rawPeriod,
+  });
+  if (!query.success) {
+    res.status(400).json({ error: query.error.message });
+    return;
+  }
+
+  try {
+    const movements = await getMarketCoinMovements(
+      query.data.range,
+      query.data.period,
+    );
+    res.json(
+      GetMarketCoinMovementsResponse.parse({
+        ...movements,
+        updatedAt: new Date(movements.updatedAt),
+      }),
+    );
+  } catch (error) {
+    req.log.error(
+      { err: error, range: query.data.range, period: query.data.period },
+      "Could not load ranked cryptocurrency movements",
+    );
+    res.status(502).json({ error: "Не удалось рассчитать движение рынка." });
   }
 });
 

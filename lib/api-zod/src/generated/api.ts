@@ -40,6 +40,31 @@ export const GetMarketCoinsResponse = zod.object({
 
 
 /**
+ * @summary Get ranked coin changes for a selected time period
+ */
+export const GetMarketCoinMovementsQueryParams = zod.object({
+  "range": zod.union([zod.literal(100),zod.literal(200),zod.literal(300),zod.literal(500),zod.literal(1000)]),
+  "period": zod.enum(['15m', '1h', '4h', '1d', '1w'])
+})
+
+export const GetMarketCoinMovementsResponse = zod.object({
+  "range": zod.union([zod.literal(100),zod.literal(200),zod.literal(300),zod.literal(500),zod.literal(1000)]),
+  "period": zod.enum(['15m', '1h', '4h', '1d', '1w']),
+  "updatedAt": zod.coerce.date(),
+  "coins": zod.array(zod.object({
+  "symbol": zod.string(),
+  "name": zod.string(),
+  "rank": zod.number().int(),
+  "priceUsd": zod.number(),
+  "change24h": zod.number(),
+  "marketCapUsd": zod.number(),
+  "image": zod.string(),
+  "changePct": zod.number().nullable()
+}))
+})
+
+
+/**
  * @summary Get recent price candles for a ranked coin
  */
 export const getMarketCoinHistoryQueryRankMax = 1000;

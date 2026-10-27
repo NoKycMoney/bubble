@@ -49,6 +49,33 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/MarketSnapshot"
+  /market/coins/movements:
+    get:
+      operationId: getMarketCoinMovements
+      tags: [market]
+      summary: Get ranked coin changes for a selected time period
+      parameters:
+        - in: query
+          name: range
+          required: true
+          schema:
+            type: integer
+            enum: [100, 200, 300, 500, 1000]
+        - in: query
+          name: period
+          required: true
+          schema:
+            type: string
+            enum: [15m, 1h, 4h, 1d, 1w]
+      responses:
+        "200":
+          description: Ranked coin changes for the selected time period
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MarketMovementSnapshot"
+        "502":
+          description: The selected market data is temporarily unavailable
   /market/coins/history:
     get:
       operationId: getMarketCoinHistory
@@ -189,6 +216,28 @@ components:
         coins:
           type: array
           items: { $ref: "#/components/schemas/MarketCoin" }
+    MarketMovementCoin:
+      type: object
+      required: [symbol, name, rank, priceUsd, change24h, marketCapUsd, image, changePct]
+      properties:
+        symbol: { type: string }
+        name: { type: string }
+        rank: { type: integer }
+        priceUsd: { type: number }
+        change24h: { type: number }
+        marketCapUsd: { type: number }
+        image: { type: string }
+        changePct: { type: ["number", "null"] }
+    MarketMovementSnapshot:
+      type: object
+      required: [range, period, updatedAt, coins]
+      properties:
+        range: { type: integer, enum: [100, 200, 300, 500, 1000] }
+        period: { type: string, enum: [15m, 1h, 4h, 1d, 1w] }
+        updatedAt: { type: string, format: date-time }
+        coins:
+          type: array
+          items: { $ref: "#/components/schemas/MarketMovementCoin" }
     MarketHistoryPoint:
       type: object
       required: [timestamp, priceUsd]
