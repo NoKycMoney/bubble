@@ -400,6 +400,9 @@ button, input, select { font: inherit; }
 .feed-footer { display:flex;justify-content:space-between;align-items:center;color:#687783;font-size:9px;padding:12px 0 14px; }
 .feed-footer svg { color:#89c6a5; }
 .liquidation-panel { padding:21px 22px 0; }
+.liquidation-settings { margin-top:17px;padding-top:16px;border-top:1px solid rgba(105,160,121,.14); }
+.liquidation-settings .section-heading { margin-bottom:16px; }
+.liquidation-panel .liquidation-timeframes { margin:12px 0; }
 .liquidation-table-wrap { overflow-x:auto; overscroll-behavior:contain; }
 .liquidation-table { width:100%; min-width:550px; border-collapse:collapse; text-align:left; }
 .liquidation-table th { position:sticky; top:0; z-index:1; padding:11px 10px; color:#6d8979; background:#09130c; font:9px var(--app-font-mono); letter-spacing:.1em; white-space:nowrap; }
