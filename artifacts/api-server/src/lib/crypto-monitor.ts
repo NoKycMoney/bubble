@@ -38,6 +38,14 @@ const periodLabels: Record<MarketHistoryPeriod, string> = {
   "1w": "7 дней",
 };
 
+function getRankBounds(rankLimit: number): { start: number; end: number } {
+  if (rankLimit <= 100) return { start: 1, end: 100 };
+  if (rankLimit <= 200) return { start: 101, end: 200 };
+  if (rankLimit <= 300) return { start: 201, end: 300 };
+  if (rankLimit <= 400) return { start: 301, end: 400 };
+  return { start: 401, end: 1000 };
+}
+
 function reportText(alert: {
   kind: "price" | "liquidation";
   symbol: string;
@@ -132,17 +140,20 @@ async function saveAlert(input: {
   }
 }
 
-async function scanPriceMoves(): Promise<void> {
+async function scanPriceMoves(telegramUserId?: string): Promise<void> {
   if (scanInProgress) return;
   scanInProgress = true;
   try {
-    const settings = await db.select().from(alertSettingsTable);
+    const settingsQuery = db.select().from(alertSettingsTable);
+    const settings = telegramUserId
+      ? await settingsQuery.where(eq(alertSettingsTable.telegramUserId, telegramUserId))
+      : await settingsQuery;
     if (settings.length === 0) return;
 
     const priceRules = settings.filter((item) => item.watchPrice);
     if (priceRules.length === 0) return;
 
-    const maxRank = Math.max(...priceRules.map((item) => item.rankLimit));
+    const maxRank = Math.max(...priceRules.map((item) => getRankBounds(item.rankLimit).end));
     const periods = [...new Set(priceRules.map((item) => item.changePeriod as MarketHistoryPeriod))];
     const snapshots = new Map<MarketHistoryPeriod, Awaited<ReturnType<typeof getMarketCoinMovements>>>();
     await Promise.all(
@@ -157,11 +168,14 @@ async function scanPriceMoves(): Promise<void> {
       const period = rule.changePeriod as MarketHistoryPeriod;
       const snapshot = snapshots.get(period);
       if (!snapshot) continue;
+      const rankBounds = getRankBounds(rule.rankLimit);
       for (const coin of snapshot.coins) {
         if (
-          coin.rank > rule.rankLimit ||
+          coin.rank < rankBounds.start ||
+          coin.rank > rankBounds.end ||
           coin.changePct === null ||
-          Math.abs(coin.changePct) < rule.changeThresholdPct
+          Math.abs(coin.changePct) < rule.changeThresholdFromPct ||
+          Math.abs(coin.changePct) > rule.changeThresholdToPct
         ) {
           continue;
         }
@@ -182,6 +196,13 @@ async function scanPriceMoves(): Promise<void> {
   } finally {
     scanInProgress = false;
   }
+}
+
+export async function scanPriceMovesNow(telegramUserId: string): Promise<void> {
+  while (scanInProgress) {
+    await new Promise(resolve => setTimeout(resolve, 50));
+  }
+  await scanPriceMoves(telegramUserId);
 }
 
 function marketCoinForBinanceSymbol(
@@ -215,7 +236,7 @@ async function handleLiquidation(order: LiquidationOrder): Promise<void> {
     .where(eq(alertSettingsTable.watchLiquidations, true));
   if (settings.length === 0) return;
 
-  const maxRank = Math.max(...settings.map((item) => item.rankLimit));
+  const maxRank = Math.max(...settings.map((item) => getRankBounds(item.rankLimit).end));
   const snapshot = await getMarketCoins(maxRank);
   const coin = marketCoinForBinanceSymbol(symbol, snapshot.coins);
   if (!coin) return;
@@ -223,7 +244,12 @@ async function handleLiquidation(order: LiquidationOrder): Promise<void> {
   const notionalUsd = quantity * averagePrice;
   const direction = side === "SELL" ? "Ликвидация лонгов" : "Ликвидация шортов";
   for (const rule of settings) {
-    if (coin.rank > rule.rankLimit || notionalUsd < rule.minLiquidationUsd) continue;
+    const rankBounds = getRankBounds(rule.rankLimit);
+    if (
+      coin.rank < rankBounds.start ||
+      coin.rank > rankBounds.end ||
+      notionalUsd < rule.minLiquidationUsd
+    ) continue;
     await saveAlert({
       telegramUserId: rule.telegramUserId,
       dedupeKey: `liquidation:${symbol}:${side}:${Math.floor(occurredAt.getTime() / 60_000)}`,
@@ -282,7 +308,7 @@ export function startCryptoMonitor(): void {
   if (started) return;
   started = true;
   void scanPriceMoves();
-  setInterval(() => void scanPriceMoves(), 2 * 60_000);
+  setInterval(() => void scanPriceMoves(), 30_000);
   connectLiquidationStream();
   logger.info("Crypto alert monitor started");
 }

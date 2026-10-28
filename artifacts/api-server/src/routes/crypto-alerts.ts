@@ -29,6 +29,7 @@ import {
 } from "../lib/market-data";
 import { getTelegramUserId } from "../lib/telegram-auth";
 import { getMiniAppUrl, getTelegramUsername } from "../lib/telegram";
+import { scanPriceMovesNow } from "../lib/crypto-monitor";
 
 const router: IRouter = Router();
 
@@ -158,6 +159,10 @@ router.put("/settings", async (req, res): Promise<void> => {
     res.status(400).json({ error: input.error.message });
     return;
   }
+  if (input.data.changeThresholdFromPct > input.data.changeThresholdToPct) {
+    res.status(400).json({ error: "Значение «От» не может быть больше значения «До»." });
+    return;
+  }
 
   const [settings] = await db
     .insert(alertSettingsTable)
@@ -167,6 +172,10 @@ router.put("/settings", async (req, res): Promise<void> => {
       set: { ...input.data, updatedAt: new Date() },
     })
     .returning();
+
+  if (settings.telegramAlertsEnabled && settings.watchPrice) {
+    void scanPriceMovesNow(userId);
+  }
 
   res.json(UpdateAlertSettingsResponse.parse(settings));
 });

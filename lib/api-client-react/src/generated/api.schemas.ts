@@ -195,7 +195,12 @@ export interface AlertSettings {
      * @minimum 0.1
      * @maximum 100
      */
-  changeThresholdPct: number;
+  changeThresholdFromPct: number;
+  /**
+     * @minimum 0.1
+     * @maximum 100
+     */
+  changeThresholdToPct: number;
   /** @minimum 1000 */
   minLiquidationUsd: number;
   watchPrice: boolean;
@@ -234,7 +239,12 @@ export interface AlertSettingsInput {
      * @minimum 0.1
      * @maximum 100
      */
-  changeThresholdPct: number;
+  changeThresholdFromPct: number;
+  /**
+     * @minimum 0.1
+     * @maximum 100
+     */
+  changeThresholdToPct: number;
   /** @minimum 1000 */
   minLiquidationUsd: number;
   watchPrice: boolean;

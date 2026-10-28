@@ -135,8 +135,11 @@ export const ListAlertsResponse = zod.array(ListAlertsResponseItem)
 /**
  * @summary Get alert preferences
  */
-export const getAlertSettingsResponseChangeThresholdPctMin = 0.1;
-export const getAlertSettingsResponseChangeThresholdPctMax = 100;
+export const getAlertSettingsResponseChangeThresholdFromPctMin = 0.1;
+export const getAlertSettingsResponseChangeThresholdFromPctMax = 100;
+
+export const getAlertSettingsResponseChangeThresholdToPctMin = 0.1;
+export const getAlertSettingsResponseChangeThresholdToPctMax = 100;
 
 export const getAlertSettingsResponseMinLiquidationUsdMin = 1000;
 
@@ -145,7 +148,8 @@ export const getAlertSettingsResponseMinLiquidationUsdMin = 1000;
 export const GetAlertSettingsResponse = zod.object({
   "rankLimit": zod.union([zod.literal(100),zod.literal(200),zod.literal(300),zod.literal(400),zod.literal(500),zod.literal(1000)]),
   "changePeriod": zod.enum(['15m', '1h', '4h', '1d', '1w']),
-  "changeThresholdPct": zod.number().min(getAlertSettingsResponseChangeThresholdPctMin).max(getAlertSettingsResponseChangeThresholdPctMax),
+  "changeThresholdFromPct": zod.number().min(getAlertSettingsResponseChangeThresholdFromPctMin).max(getAlertSettingsResponseChangeThresholdFromPctMax),
+  "changeThresholdToPct": zod.number().min(getAlertSettingsResponseChangeThresholdToPctMin).max(getAlertSettingsResponseChangeThresholdToPctMax),
   "minLiquidationUsd": zod.number().min(getAlertSettingsResponseMinLiquidationUsdMin),
   "watchPrice": zod.boolean(),
   "watchLiquidations": zod.boolean(),
@@ -157,8 +161,11 @@ export const GetAlertSettingsResponse = zod.object({
 /**
  * @summary Update alert preferences
  */
-export const updateAlertSettingsBodyChangeThresholdPctMin = 0.1;
-export const updateAlertSettingsBodyChangeThresholdPctMax = 100;
+export const updateAlertSettingsBodyChangeThresholdFromPctMin = 0.1;
+export const updateAlertSettingsBodyChangeThresholdFromPctMax = 100;
+
+export const updateAlertSettingsBodyChangeThresholdToPctMin = 0.1;
+export const updateAlertSettingsBodyChangeThresholdToPctMax = 100;
 
 export const updateAlertSettingsBodyMinLiquidationUsdMin = 1000;
 
@@ -167,15 +174,19 @@ export const updateAlertSettingsBodyMinLiquidationUsdMin = 1000;
 export const UpdateAlertSettingsBody = zod.object({
   "rankLimit": zod.union([zod.literal(100),zod.literal(200),zod.literal(300),zod.literal(400),zod.literal(500),zod.literal(1000)]),
   "changePeriod": zod.enum(['15m', '1h', '4h', '1d', '1w']),
-  "changeThresholdPct": zod.number().min(updateAlertSettingsBodyChangeThresholdPctMin).max(updateAlertSettingsBodyChangeThresholdPctMax),
+  "changeThresholdFromPct": zod.number().min(updateAlertSettingsBodyChangeThresholdFromPctMin).max(updateAlertSettingsBodyChangeThresholdFromPctMax),
+  "changeThresholdToPct": zod.number().min(updateAlertSettingsBodyChangeThresholdToPctMin).max(updateAlertSettingsBodyChangeThresholdToPctMax),
   "minLiquidationUsd": zod.number().min(updateAlertSettingsBodyMinLiquidationUsdMin),
   "watchPrice": zod.boolean(),
   "watchLiquidations": zod.boolean(),
   "telegramAlertsEnabled": zod.boolean()
 })
 
-export const updateAlertSettingsResponseChangeThresholdPctMin = 0.1;
-export const updateAlertSettingsResponseChangeThresholdPctMax = 100;
+export const updateAlertSettingsResponseChangeThresholdFromPctMin = 0.1;
+export const updateAlertSettingsResponseChangeThresholdFromPctMax = 100;
+
+export const updateAlertSettingsResponseChangeThresholdToPctMin = 0.1;
+export const updateAlertSettingsResponseChangeThresholdToPctMax = 100;
 
 export const updateAlertSettingsResponseMinLiquidationUsdMin = 1000;
 
@@ -184,7 +195,8 @@ export const updateAlertSettingsResponseMinLiquidationUsdMin = 1000;
 export const UpdateAlertSettingsResponse = zod.object({
   "rankLimit": zod.union([zod.literal(100),zod.literal(200),zod.literal(300),zod.literal(400),zod.literal(500),zod.literal(1000)]),
   "changePeriod": zod.enum(['15m', '1h', '4h', '1d', '1w']),
-  "changeThresholdPct": zod.number().min(updateAlertSettingsResponseChangeThresholdPctMin).max(updateAlertSettingsResponseChangeThresholdPctMax),
+  "changeThresholdFromPct": zod.number().min(updateAlertSettingsResponseChangeThresholdFromPctMin).max(updateAlertSettingsResponseChangeThresholdFromPctMax),
+  "changeThresholdToPct": zod.number().min(updateAlertSettingsResponseChangeThresholdToPctMin).max(updateAlertSettingsResponseChangeThresholdToPctMax),
   "minLiquidationUsd": zod.number().min(updateAlertSettingsResponseMinLiquidationUsdMin),
   "watchPrice": zod.boolean(),
   "watchLiquidations": zod.boolean(),

@@ -53,13 +53,21 @@ const TABLE_PERIODS: { value: TablePeriod; label: string; column: string }[] = [
   { value: '1d', label: '1 день', column: '24Ч' },
   { value: '1w', label: '7 дней', column: '7Д' },
 ];
+const PERIOD_MILLISECONDS: Record<TablePeriod, number> = {
+  '15m': 15 * 60_000,
+  '1h': 60 * 60_000,
+  '4h': 4 * 60 * 60_000,
+  '1d': 24 * 60 * 60_000,
+  '1w': 7 * 24 * 60 * 60_000,
+};
 function getChangeForPeriod(coin: Pick<MarketCoin, 'rank' | 'change24h'>, period: TablePeriod, changes: MovementChangeMaps) {
   return period === '1d' ? coin.change24h : changes[period].get(coin.rank);
 }
 const blankSettings: AlertSettings = {
   rankLimit: 100,
   changePeriod: '1d',
-  changeThresholdPct: 5,
+  changeThresholdFromPct: 10,
+  changeThresholdToPct: 100,
   minLiquidationUsd: 100000,
   watchPrice: true,
   watchLiquidations: true,
@@ -134,6 +142,7 @@ function AppHome() {
   const [bubbleMode, setBubbleMode] = useState(false);
   const [sortMode, setSortMode] = useState<ChangeSortMode>('marketCap');
   const [sortPeriod, setSortPeriod] = useState<TablePeriod>('1d');
+  const [liquidationPeriod, setLiquidationPeriod] = useState<TablePeriod>('1d');
   const [periodMenuOpen, setPeriodMenuOpen] = useState(false);
   const market = useGetMarketCoins({ range }, { query: { refetchInterval: 30_000 } });
   const movementRange = range as GetMarketCoinMovementsParams['range'];
@@ -166,7 +175,7 @@ function AppHome() {
     refetchInterval: 30_000,
   } });
   const dashboard = useGetAlertsDashboard({ query: { refetchInterval: 30_000 } });
-  const alerts = useListAlerts({ limit: 12 }, { query: { refetchInterval: 15_000 } });
+  const alerts = useListAlerts({ limit: 100 }, { query: { refetchInterval: 15_000 } });
   const settings = useGetAlertSettings();
   const telegram = useGetTelegramStatus({ query: { refetchInterval: 30_000 } });
   const health = useHealthCheck({ query: { refetchInterval: 30_000 } });
@@ -181,6 +190,11 @@ function AppHome() {
       };
       setDraft(normalizedSettings);
       setRange(normalizedSettings.rankLimit as RankRange);
+      setSortPeriod(normalizedSettings.changePeriod);
+      const hasCustomPriceFilter = normalizedSettings.changePeriod !== '1d'
+        || normalizedSettings.changeThresholdFromPct !== 10
+        || normalizedSettings.changeThresholdToPct !== 100;
+      setSortMode(hasCustomPriceFilter ? 'gainToLoss' : 'marketCap');
     }
   }, [settings.data]);
 
@@ -193,7 +207,8 @@ function AppHome() {
     updateSettings.mutate({ data: {
       rankLimit: draft.rankLimit,
       changePeriod: draft.changePeriod,
-      changeThresholdPct: Number(draft.changeThresholdPct),
+      changeThresholdFromPct: Number(draft.changeThresholdFromPct),
+      changeThresholdToPct: Number(draft.changeThresholdToPct),
       minLiquidationUsd: Number(draft.minLiquidationUsd),
       watchPrice: draft.watchPrice,
       watchLiquidations: draft.watchLiquidations,
@@ -248,9 +263,23 @@ function AppHome() {
     '4h': changes4hByRank,
     '1w': changes1wByRank,
   }), [changes15mByRank, changes1hByRank, changes4hByRank, changes1wByRank]);
+  const activeMovementQuery = sortPeriod === '15m'
+    ? movements15m
+    : sortPeriod === '1h'
+      ? movements1h
+      : sortPeriod === '4h'
+        ? movements4h
+        : sortPeriod === '1w'
+          ? movements1w
+          : null;
   const tableCoins = useMemo(() => {
     if (sortMode === 'marketCap') return visibleMarketCoins;
-    return [...visibleMarketCoins].sort((a, b) => {
+    return visibleMarketCoins.filter(coin => {
+      const change = getChangeForPeriod(coin, sortPeriod, changesByPeriod);
+      return change != null
+        && Math.abs(change) >= draft.changeThresholdFromPct
+        && Math.abs(change) <= draft.changeThresholdToPct;
+    }).sort((a, b) => {
       const aChange = getChangeForPeriod(a, sortPeriod, changesByPeriod);
       const bChange = getChangeForPeriod(b, sortPeriod, changesByPeriod);
       const aHasChange = typeof aChange === 'number' && Number.isFinite(aChange);
@@ -259,13 +288,25 @@ function AppHome() {
       if (!aHasChange || !bHasChange) return a.rank - b.rank;
       return (sortMode === 'gainToLoss' ? bChange - aChange : aChange - bChange) || a.rank - b.rank;
     });
-  }, [changesByPeriod, sortMode, sortPeriod, visibleMarketCoins]);
+  }, [changesByPeriod, draft.changeThresholdFromPct, draft.changeThresholdToPct, sortMode, sortPeriod, visibleMarketCoins]);
   const recentAlerts = alerts.data ?? [];
-  const priceAlerts = recentAlerts.filter(alert => alert.kind === 'price');
+  const priceAlerts = recentAlerts.filter(alert => alert.kind === 'price').slice(0, 12);
   const recentLiquidations = recentAlerts.filter(alert => alert.kind === 'liquidation');
+  const visibleLiquidations = useMemo(() => {
+    const cutoff = Date.now() - PERIOD_MILLISECONDS[liquidationPeriod];
+    return recentLiquidations.filter(alert => {
+      const occurredAt = new Date(alert.occurredAt).getTime();
+      return Number.isFinite(occurredAt) && occurredAt >= cutoff;
+    });
+  }, [liquidationPeriod, recentLiquidations]);
   const dash = dashboard.data;
   const selectedTablePeriod = TABLE_PERIODS.find(period => period.value === sortPeriod) ?? TABLE_PERIODS[0];
-  const thresholdInvalid = draft.changeThresholdPct < 0.1 || draft.changeThresholdPct > 100 || draft.minLiquidationUsd < 1000;
+  const thresholdInvalid = draft.changeThresholdFromPct < 0.1
+    || draft.changeThresholdFromPct > 100
+    || draft.changeThresholdToPct < 0.1
+    || draft.changeThresholdToPct > 100
+    || draft.changeThresholdFromPct > draft.changeThresholdToPct
+    || draft.minLiquidationUsd < 1000;
   const telegramToggleDisabled = updateSettings.isPending || !settings.data || (!draft.telegramAlertsEnabled && (!connected || thresholdInvalid));
   const nextSortMode = sortMode === 'marketCap' ? 'gainToLoss' : sortMode === 'gainToLoss' ? 'lossToGain' : 'marketCap';
   const sortActionLabel = sortMode === 'marketCap'
@@ -278,7 +319,7 @@ function AppHome() {
     {bubbleMode && <BubbleMode
       coins={visibleMarketCoins}
       range={range}
-      liquidations={recentLiquidations}
+      liquidations={visibleLiquidations}
       marketLoading={market.isLoading}
       liquidationsLoading={alerts.isLoading}
       onRangeChange={value => {
@@ -316,21 +357,16 @@ function AppHome() {
             </div>
             <div className="range-bar"><div className="range-label">РАНГ АКТИВОВ</div><div className="range-options" role="group" aria-label="Диапазон ранга">{RANK_RANGES.map(value => <button key={value} type="button" className={`range-option ${range === value ? 'selected' : ''}`} onClick={() => { setRange(value); patch('rankLimit', value); }} data-testid={`button-range-${value}`}>{rankRangeOptionLabel(value)}</button>)}</div><button className={`change-sort-button${sortMode !== 'marketCap' ? ' active' : ''}`} type="button" aria-pressed={sortMode !== 'marketCap'} aria-label={sortActionLabel} title={sortActionLabel} onClick={() => setSortMode(nextSortMode)} data-testid="button-sort-changes"><TrendingUp size={14} className={sortMode === 'lossToGain' ? 'sort-icon reverse' : 'sort-icon'} /><span>Изменения</span></button></div>
             <div className="table-timeframes" role="group" aria-label="Период изменения для сортировки">
-              {TABLE_PERIODS.map(period => <button key={period.value} type="button" className={`table-timeframe${sortPeriod === period.value ? ' selected' : ''}`} aria-pressed={sortPeriod === period.value} title={period.value === '1d' ? '24 часа' : period.label} onClick={() => setSortPeriod(period.value)} data-testid={`button-table-period-${period.value}`}>{period.label}</button>)}
+              {TABLE_PERIODS.map(period => <button key={period.value} type="button" className={`table-timeframe${sortPeriod === period.value ? ' selected' : ''}`} aria-pressed={sortPeriod === period.value} title={period.value === '1d' ? '24 часа' : period.label} onClick={() => { setSortPeriod(period.value); patch('changePeriod', period.value); setSortMode('gainToLoss'); }} data-testid={`button-table-period-${period.value}`}>{period.label}</button>)}
             </div>
-            {market.isError ? <QueryError text="Не удалось загрузить список активов." retry={() => void market.refetch()} /> : market.isLoading ? <SkeletonRows /> : visibleMarketCoins.length === 0 ? <EmptyState title="Активы пока не найдены" detail="Список появится после получения рыночных данных." /> :
-              <div className="coin-table-wrap" role="region" aria-label={`Таблица активов. Период изменения: ${selectedTablePeriod.label}.`} tabIndex={0}><table className="coin-table"><thead><tr><th>АКТИВ</th><th>ЦЕНА</th><th>{selectedTablePeriod.column}</th><th className="cap-col"><span className="cap-heading-full">КАПИТАЛИЗАЦИЯ</span><span className="cap-heading-short">КАПИТАЛИЗ.</span></th></tr></thead><tbody>{tableCoins.map((coin, index) => <tr key={`${coin.symbol}-${coin.rank}`} data-testid={`market-coin-${coin.symbol}-${coin.rank}`}><td><div className="asset-cell"><span className="rank mono">{index + 1}</span><CoinMark image={coin.image} symbol={coin.symbol} /><span className="asset-title"><b>{coin.name}</b><small>{coin.symbol}</small></span></div></td><td className="mono price-cell">{currency(coin.priceUsd)}</td><td><Direction value={getChangeForPeriod(coin, sortPeriod, changesByPeriod)} /></td><td className="mono cap-cell">{currency(coin.marketCapUsd, true)}</td></tr>)}</tbody></table></div>}
-            <div className="market-foot"><span><span className="live-dot" /> ДАННЫЕ РЫНКА</span><span>{market.data ? `${visibleMarketCoins.length} активов · ранг ${rankRangeLabel(range)}` : `Ранг ${rankRangeLabel(range)}`}</span></div>
+            {market.isError ? <QueryError text="Не удалось загрузить список активов." retry={() => void market.refetch()} /> : market.isLoading || (sortMode !== 'marketCap' && Boolean(activeMovementQuery?.isLoading)) ? <SkeletonRows /> : activeMovementQuery?.isError && sortMode !== 'marketCap' ? <QueryError text="Не удалось загрузить изменения за выбранный период." retry={() => void activeMovementQuery.refetch()} /> : tableCoins.length === 0 ? <EmptyState title={sortMode === 'marketCap' ? 'Активы пока не найдены' : 'Нет активов в выбранном диапазоне'} detail={sortMode === 'marketCap' ? 'Список появится после получения рыночных данных.' : `Нет изменений от ${number(draft.changeThresholdFromPct)}% до ${number(draft.changeThresholdToPct)}% за ${selectedTablePeriod.label}.`} /> :
+              <div className="coin-table-wrap" role="region" aria-label={`Таблица активов. Период изменения: ${selectedTablePeriod.label}.`} tabIndex={0}><table className="coin-table"><thead><tr><th>АКТИВ</th><th>ЦЕНА</th><th>{selectedTablePeriod.column}</th><th className="cap-col"><span className="cap-heading-full">КАПИТАЛИЗАЦИЯ</span><span className="cap-heading-short">КАПИТАЛИЗ.</span></th></tr></thead><tbody>{tableCoins.map(coin => <tr key={`${coin.symbol}-${coin.rank}`} data-testid={`market-coin-${coin.symbol}-${coin.rank}`}><td><div className="asset-cell"><span className="rank mono">{coin.rank}</span><CoinMark image={coin.image} symbol={coin.symbol} /><span className="asset-title"><b>{coin.name}</b><small>{coin.symbol}</small></span></div></td><td className="mono price-cell">{currency(coin.priceUsd)}</td><td><Direction value={getChangeForPeriod(coin, sortPeriod, changesByPeriod)} /></td><td className="mono cap-cell">{currency(coin.marketCapUsd, true)}</td></tr>)}</tbody></table></div>}
+            <div className="market-foot"><span><span className="live-dot" /> ДАННЫЕ РЫНКА</span><span>{market.data ? `${tableCoins.length} активов · ранг ${rankRangeLabel(range)}` : `Ранг ${rankRangeLabel(range)}`}</span></div>
           </section>
           <section className="panel feed-panel rise-in">
             <div className="section-heading feed-heading"><div><span className="section-kicker">ПОСЛЕДНИЕ СОБЫТИЯ</span><h2>Сигналы цены</h2></div><span className="feed-count mono">{alerts.data ? `${priceAlerts.length.toString().padStart(2, '0')}` : '—'} <small>ЗАПИСЕЙ</small></span></div>
             {alerts.isError ? <QueryError text="Не удалось получить ленту сигналов." retry={() => void alerts.refetch()} /> : alerts.isLoading ? <div className="feed-loading">{Array.from({ length: 3 }, (_, i) => <div className="feed-skeleton" key={i} />)}</div> : priceAlerts.length === 0 ? <EmptyState title="Ценовых сигналов пока нет" detail="Когда рынок пересечёт ваши пороги, отчёт появится здесь и в Telegram." /> : <div className="feed-list">{priceAlerts.map(alert => <AlertRow key={alert.id} alert={alert} />)}</div>}
             <div className="feed-footer"><span>Ценовые отчёты доступны в Telegram и приложении</span><Send size={14} /></div>
-          </section>
-          <section className="panel liquidation-panel rise-in">
-            <div className="section-heading feed-heading"><div><span className="section-kicker">ФЬЮЧЕРСНЫЙ РЫНОК</span><h2>Крупные ликвидации</h2></div><span className="feed-count mono">{alerts.data ? `${recentLiquidations.length.toString().padStart(2, '0')}` : '—'} <small>СОБЫТИЙ</small></span></div>
-            {alerts.isError ? <QueryError text="Не удалось получить отчёты о ликвидациях." retry={() => void alerts.refetch()} /> : alerts.isLoading ? <div className="feed-loading">{Array.from({ length: 2 }, (_, i) => <div className="feed-skeleton" key={i} />)}</div> : recentLiquidations.length === 0 ? <EmptyState title="Крупных ликвидаций пока нет" detail="Новые события появятся здесь и в Bubble-режиме." /> : <div className="liquidation-table-wrap"><table className="liquidation-table" data-testid="table-liquidations"><thead><tr><th>АКТИВ</th><th>НАПРАВЛЕНИЕ</th><th>НОМИНАЛ</th><th>ВРЕМЯ</th><th>ОТЧЁТ</th></tr></thead><tbody>{recentLiquidations.map(alert => <LiquidationTableRow key={alert.id} alert={alert} />)}</tbody></table></div>}
-            <div className="feed-footer"><span>Отчёты доступны в Telegram и приложении</span><Send size={14} /></div>
           </section>
         </div>
 
@@ -340,14 +376,17 @@ function AppHome() {
               <button className="settings-icon" type="button" aria-label="Выбрать период ценового сигнала" aria-haspopup="menu" aria-expanded={periodMenuOpen} onClick={() => setPeriodMenuOpen(open => !open)} data-testid="button-alert-period">
                 <SlidersHorizontal size={17} />
               </button>
-              {periodMenuOpen && <div className="period-menu" role="menu" aria-label="Период изменения цены">{TABLE_PERIODS.map(period => <button key={period.value} type="button" role="menuitemradio" aria-checked={draft.changePeriod === period.value} className={draft.changePeriod === period.value ? 'selected' : ''} onClick={() => { patch('changePeriod', period.value); setPeriodMenuOpen(false); }} data-testid={`button-alert-period-${period.value}`}>{period.label}{draft.changePeriod === period.value && <Check size={14} />}</button>)}</div>}
+              {periodMenuOpen && <div className="period-menu" role="menu" aria-label="Период изменения цены">{TABLE_PERIODS.map(period => <button key={period.value} type="button" role="menuitemradio" aria-checked={draft.changePeriod === period.value} className={draft.changePeriod === period.value ? 'selected' : ''} onClick={() => { patch('changePeriod', period.value); setSortPeriod(period.value); setSortMode('gainToLoss'); setPeriodMenuOpen(false); }} data-testid={`button-alert-period-${period.value}`}>{period.label}{draft.changePeriod === period.value && <Check size={14} />}</button>)}</div>}
             </div></div>
             {settings.isError && <QueryError text="Настройки не загружены. Можно изменить значения и сохранить." retry={() => void settings.refetch()} />}
             {settings.isLoading ? <div className="settings-skeleton"><i /><i /><i /><i /></div> : <div className="settings-form">
-              <div className="field-block"><div className="field-top"><label htmlFor="threshold">Изменение цены</label><span className="field-context">за {TABLE_PERIODS.find(period => period.value === draft.changePeriod)?.label ?? '1 день'}</span></div><div className="input-shell"><input id="threshold" type="number" min="0.1" max="100" step="0.1" value={draft.changeThresholdPct} onChange={event => patch('changeThresholdPct', Number(event.target.value))} data-testid="input-price-threshold" /><span>%</span></div><p className="field-help">Сигнал при росте или падении от заданного значения</p></div>
+              <div className="field-block"><div className="field-top"><label>Изменение цены</label><span className="field-context">за {TABLE_PERIODS.find(period => period.value === draft.changePeriod)?.label ?? '1 день'}</span></div><div className="threshold-range">
+                <label className="threshold-endpoint"><span>От</span><div className="input-shell"><input aria-label="Изменение цены от" type="number" min="0.1" max="100" step="0.1" value={draft.changeThresholdFromPct} onChange={event => { patch('changeThresholdFromPct', Number(event.target.value)); setSortMode('gainToLoss'); }} data-testid="input-price-threshold-from" /><span>%</span></div></label>
+                <label className="threshold-endpoint"><span>До</span><div className="input-shell"><input aria-label="Изменение цены до" type="number" min="0.1" max="100" step="0.1" value={draft.changeThresholdToPct} onChange={event => { patch('changeThresholdToPct', Number(event.target.value)); setSortMode('gainToLoss'); }} data-testid="input-price-threshold-to" /><span>%</span></div></label>
+              </div><p className="field-help">Сигнал при росте или падении в заданном диапазоне</p>{draft.changeThresholdFromPct > draft.changeThresholdToPct && <p className="save-error" role="alert">Значение «От» не может быть больше значения «До».</p>}</div>
               <div className="field-block"><div className="field-top"><label htmlFor="liquidation">Минимум ликвидации</label><span className="field-context">номинал</span></div><div className="input-shell"><span className="currency-prefix">$</span><input id="liquidation" type="number" min="1000" step="1000" value={draft.minLiquidationUsd} onChange={event => patch('minLiquidationUsd', Number(event.target.value))} data-testid="input-liquidation-minimum" /><span className="input-unit">USD</span></div><p className="field-help">Учитывать только позиции выше этого уровня</p></div>
               <div className="rule-separator" />
-              <ToggleRow title="Движение цены" detail={`${rankRangeLabel(range)} · ${TABLE_PERIODS.find(period => period.value === draft.changePeriod)?.label ?? '1 день'} · ±${number(draft.changeThresholdPct)}%`} checked={draft.watchPrice} onChange={value => patch('watchPrice', value)} testId="toggle-price-watch" />
+              <ToggleRow title="Движение цены" detail={`${rankRangeLabel(range)} · ${TABLE_PERIODS.find(period => period.value === draft.changePeriod)?.label ?? '1 день'} · ±${number(draft.changeThresholdFromPct)}–${number(draft.changeThresholdToPct)}%`} checked={draft.watchPrice} onChange={value => patch('watchPrice', value)} testId="toggle-price-watch" />
               <ToggleRow title="Крупные ликвидации" detail={`От ${currency(draft.minLiquidationUsd, true)}`} checked={draft.watchLiquidations} onChange={value => patch('watchLiquidations', value)} testId="toggle-liquidation-watch" />
               <button className="save-button" type="button" disabled={updateSettings.isPending || thresholdInvalid} onClick={save} data-testid="button-save-settings">
                 {updateSettings.isPending ? <><span className="button-loader" /> Сохраняем</> : savedNotice ? <><Check size={16} /> Сохранено</> : <>Сохранить правила <ChevronDown size={16} className="save-arrow" /></>}
@@ -366,6 +405,14 @@ function AppHome() {
         <Metric icon={<TrendingUp size={16} />} label="BTC за 24 часа" value={dash ? <Direction value={dash.bitcoinChangePct} /> : '—'} extra={dash ? `капитализация ${currency(dash.totalMarketCapUsd, true)}` : 'глобальный рынок'} loading={dashboard.isLoading} />
       </section>
       {dashboard.isError && <QueryError text="Не удалось загрузить сводку рынка." retry={() => void dashboard.refetch()} />}
+      <section className="panel liquidation-panel rise-in">
+        <div className="section-heading feed-heading"><div><span className="section-kicker">ФЬЮЧЕРСНЫЙ РЫНОК</span><h2>Крупные ликвидации</h2></div><span className="feed-count mono">{alerts.data ? `${visibleLiquidations.length.toString().padStart(2, '0')}` : '—'} <small>СОБЫТИЙ</small></span></div>
+        {alerts.isError ? <QueryError text="Не удалось получить отчёты о ликвидациях." retry={() => void alerts.refetch()} /> : alerts.isLoading ? <div className="feed-loading">{Array.from({ length: 2 }, (_, i) => <div className="feed-skeleton" key={i} />)}</div> : visibleLiquidations.length === 0 ? <EmptyState title="Крупных ликвидаций пока нет" detail={`Нет событий за ${TABLE_PERIODS.find(period => period.value === liquidationPeriod)?.label ?? '1 день'}.`} /> : <div className="liquidation-table-wrap"><table className="liquidation-table" data-testid="table-liquidations"><thead><tr><th>АКТИВ</th><th>НАПРАВЛЕНИЕ</th><th>НОМИНАЛ</th><th>ВРЕМЯ</th><th>ОТЧЁТ</th></tr></thead><tbody>{visibleLiquidations.map(alert => <LiquidationTableRow key={alert.id} alert={alert} />)}</tbody></table></div>}
+        <div className="table-timeframes liquidation-timeframes" role="group" aria-label="Период крупных ликвидаций">
+          {TABLE_PERIODS.map(period => <button key={period.value} type="button" className={`table-timeframe${liquidationPeriod === period.value ? ' selected' : ''}`} aria-pressed={liquidationPeriod === period.value} onClick={() => setLiquidationPeriod(period.value)} data-testid={`button-liquidation-period-${period.value}`}>{period.label}</button>)}
+        </div>
+        <div className="feed-footer"><span>Отчёты доступны в Telegram и приложении</span><Send size={14} /></div>
+      </section>
     </main>
   </div>;
 }
