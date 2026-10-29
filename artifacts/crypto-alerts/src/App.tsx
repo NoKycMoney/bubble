@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { QueryClient, QueryClientProvider, useQueryClient } from '@tanstack/react-query';
-import { Activity, ArrowDownRight, ArrowUpRight, Bell, Check, ChevronDown, CircleAlert, Clock3, Coins, Play, RotateCcw, Send, ShieldCheck, Square, TrendingUp, UserRound, X } from 'lucide-react';
+import { Activity, ArrowDownRight, ArrowUpRight, Bell, Check, ChevronDown, CircleAlert, Clock3, Coins, Globe, RotateCcw, Send, ShieldCheck, TrendingUp, UserRound, X } from 'lucide-react';
 import { Alert, AlertSettings } from '@workspace/api-client-react';
 import type { GetMarketCoinMovementsParams, MarketCoin } from '@workspace/api-client-react';
 import BubbleMode from '@/components/BubbleMode';
 import LiquidationDashboard from '@/components/LiquidationDashboard';
 import { getRankRangeBounds, marketQueryRange, RANK_RANGES, rankRangeLabel, rankRangeOptionLabel, type RankRange } from '@/lib/rank-range';
+import { LocalizedTree, type AppLanguage } from '@/lib/i18n';
 import {
   getGetAlertSettingsQueryKey,
   getGetAlertsDashboardQueryKey,
@@ -46,7 +47,26 @@ setAuthTokenGetter(() => {
   return window.Telegram?.WebApp?.initData || null;
 });
 
-const BOT_USERNAME = 'cryptobubbl_bot';
+const LANGUAGE_STORAGE_KEY = 'crypto-alerts-language';
+function initialLanguage(): AppLanguage {
+  try {
+    const requested = new URLSearchParams(window.location.search).get('lang');
+    if (requested === 'ru' || requested === 'en') return requested;
+    const saved = window.localStorage.getItem(LANGUAGE_STORAGE_KEY);
+    return saved === 'ru' || saved === 'en' ? saved : 'en';
+  } catch {
+    return 'en';
+  }
+}
+function initialDashboardTab(): 'signals' | 'liquidations' {
+  try {
+    return new URLSearchParams(window.location.search).get('tab') === 'liquidations'
+      ? 'liquidations'
+      : 'signals';
+  } catch {
+    return 'signals';
+  }
+}
 type TablePeriod = GetMarketCoinMovementsParams['period'];
 type MovementPeriod = Exclude<TablePeriod, '1d'>;
 type ChangeSortMode = 'marketCap' | 'gainToLoss' | 'lossToGain';
@@ -107,40 +127,42 @@ function settingsInput(settings: AlertSettings) {
   };
 }
 
-function currency(value?: number | null, compact = false) {
+function currency(value?: number | null, compact = false, language: AppLanguage = 'ru') {
   if (value == null || !Number.isFinite(value)) return '—';
-  return new Intl.NumberFormat('ru-RU', {
+  return new Intl.NumberFormat(language === 'en' ? 'en-US' : 'ru-RU', {
     style: 'currency', currency: 'USD', maximumFractionDigits: value < 1 ? 5 : 2,
     notation: compact ? 'compact' : 'standard',
   }).format(value);
 }
-function number(value?: number | null) {
+function number(value?: number | null, language: AppLanguage = 'ru') {
   if (value == null || !Number.isFinite(value)) return '—';
-  return new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 2 }).format(value);
+  return new Intl.NumberFormat(language === 'en' ? 'en-US' : 'ru-RU', { maximumFractionDigits: 2 }).format(value);
 }
 function withoutLeadingZeros(value: string) {
   return value.replace(/^0+(?=\d)/, '').replace(/^0+(?=\.)/, '0');
 }
-function relative(value?: string) {
+function relative(value?: string, language: AppLanguage = 'ru') {
   if (!value) return 'ожидаем данные';
   const parsed = new Date(value);
   if (Number.isNaN(parsed.getTime())) return 'ожидаем данные';
-  return `обновлено в ${new Intl.DateTimeFormat('ru-RU', { hour: '2-digit', minute: '2-digit' }).format(parsed)}`;
+  const locale = language === 'en' ? 'en-US' : 'ru-RU';
+  return `${language === 'en' ? 'Updated at' : 'обновлено в'} ${new Intl.DateTimeFormat(locale, { hour: '2-digit', minute: '2-digit' }).format(parsed)}`;
 }
-function signalTime(value?: string) {
+function signalTime(value?: string, language: AppLanguage = 'ru') {
   if (!value) return '—';
   const parsed = new Date(value);
+  const locale = language === 'en' ? 'en-US' : 'ru-RU';
   return Number.isNaN(parsed.getTime())
     ? '—'
-    : new Intl.DateTimeFormat('ru-RU', { hour: '2-digit', minute: '2-digit' }).format(parsed);
+    : new Intl.DateTimeFormat(locale, { hour: '2-digit', minute: '2-digit' }).format(parsed);
 }
-function Direction({ value }: { value?: number | null }) {
+function Direction({ value, language }: { value?: number | null; language: AppLanguage }) {
   if (value == null || !Number.isFinite(value)) return <span className="change neutral">—</span>;
   const positive = (value ?? 0) >= 0;
-  return <span className={`change ${positive ? 'positive' : 'negative'}`}>{positive ? <ArrowUpRight size={14} /> : <ArrowDownRight size={14} />}{`${positive ? '+' : ''}${number(value)}%`}</span>;
+  return <span className={`change ${positive ? 'positive' : 'negative'}`}>{positive ? <ArrowUpRight size={14} /> : <ArrowDownRight size={14} />}{`${positive ? '+' : ''}${number(value, language)}%`}</span>;
 }
-function SkeletonRows() {
-  return <div className="skeleton-list" aria-label="Загрузка рынка">{Array.from({ length: 5 }, (_, i) => <div className="skeleton-row" key={i}><i /><i /><i /><i /></div>)}</div>;
+function SkeletonRows({ language }: { language: AppLanguage }) {
+  return <LocalizedTree language={language}><div className="skeleton-list" aria-label="Загрузка рынка">{Array.from({ length: 5 }, (_, i) => <div className="skeleton-row" key={i}><i /><i /><i /><i /></div>)}</div></LocalizedTree>;
 }
 function CoinMark({ image, symbol }: { image: string; symbol: string }) {
   const [failed, setFailed] = useState(false);
@@ -157,20 +179,21 @@ function TelegramAvatar({ photoUrl }: { photoUrl: string | null }) {
       : <UserRound size={17} aria-hidden="true" />}
   </span>;
 }
-function AlertRow({ alert }: { alert: Alert }) {
+function AlertRow({ alert, language }: { alert: Alert; language: AppLanguage }) {
   const rise = (alert.changePct ?? 0) >= 0;
   const periodLabel = TABLE_PERIODS.find(period => period.value === alert.changePeriod)?.label;
-  return <article className="feed-row" data-testid={`alert-row-${alert.id}`}>
+  return <LocalizedTree language={language}><article className="feed-row" data-testid={`alert-row-${alert.id}`}>
     <span className="feed-icon price"><TrendingUp size={16} /></span>
     <div className="feed-main">
-      <div className="feed-head"><strong>{alert.symbol} <span className="feed-name">{alert.name}</span></strong><span className={`feed-change ${alert.changePct == null ? 'neutral' : rise ? 'positive-text' : 'negative-text'}`} aria-label="Изменение цены">{alert.changePct == null ? '—' : `${rise ? '+' : ''}${number(alert.changePct)}%`}</span></div>
-      <p>{rise ? 'Рост' : 'Падение'}{periodLabel ? ` за ${periodLabel}` : ''} · {currency(alert.priceUsd)}</p>
-      <div className="feed-meta"><span>Ранг #{alert.rank ?? '—'}</span><span className="feed-time"><Clock3 size={12} />{signalTime(alert.occurredAt)}</span></div>
+      <div className="feed-head"><strong>{alert.symbol} <span className="feed-name">{alert.name}</span></strong><span className={`feed-change ${alert.changePct == null ? 'neutral' : rise ? 'positive-text' : 'negative-text'}`} aria-label="Изменение цены">{alert.changePct == null ? '—' : `${rise ? '+' : ''}${number(alert.changePct, language)}%`}</span></div>
+      <p>{rise ? 'Рост' : 'Падение'}{periodLabel ? ` за ${periodLabel}` : ''} · {currency(alert.priceUsd, false, language)}</p>
+      <div className="feed-meta"><span>Ранг #{alert.rank ?? '—'}</span><span className="feed-time"><Clock3 size={12} />{signalTime(alert.occurredAt, language)}</span></div>
     </div>
-  </article>;
+  </article></LocalizedTree>;
 }
 function AppHome() {
   const queryClient = useQueryClient();
+  const [language, setLanguage] = useState<AppLanguage>(initialLanguage);
   const visitorCount = useGetUniqueIpCount({ query: { refetchInterval: 30_000 } });
   const trackVisitor = useTrackUniqueVisitor({
     mutation: {
@@ -183,7 +206,7 @@ function AppHome() {
   const [savedNotice, setSavedNotice] = useState(false);
   const [bubbleMode, setBubbleMode] = useState(false);
   const [telegramProfileOpen, setTelegramProfileOpen] = useState(false);
-  const [dashboardTab, setDashboardTab] = useState<'signals' | 'liquidations'>('signals');
+  const [dashboardTab, setDashboardTab] = useState<'signals' | 'liquidations'>(initialDashboardTab);
   const [sortMode, setSortMode] = useState<ChangeSortMode>('marketCap');
   const [sortPeriod, setSortPeriod] = useState<TablePeriod>('1d');
   const [feedFilter, setFeedFilter] = useState<'all' | 'growth' | 'fall'>('all');
@@ -197,6 +220,23 @@ function AppHome() {
   const telegramProfileButtonRef = useRef<HTMLButtonElement | null>(null);
   const telegramProfileCloseRef = useRef<HTMLButtonElement | null>(null);
   draftRef.current = draft;
+  useEffect(() => {
+    document.documentElement.lang = language;
+    try {
+      window.localStorage.setItem(LANGUAGE_STORAGE_KEY, language);
+    } catch {
+      // The selection remains active for this session if storage is unavailable.
+    }
+    try {
+      const url = new URL(window.location.href);
+      if (url.searchParams.has('lang')) {
+        url.searchParams.set('lang', language);
+        window.history.replaceState(window.history.state, '', url);
+      }
+    } catch {
+      // Keep the current route if URL updates are unavailable.
+    }
+  }, [language]);
   const marketRange = marketQueryRange(range);
   const market = useGetMarketCoins({ range: marketRange }, { query: { refetchInterval: 30_000 } });
   const movementRange = marketRange as GetMarketCoinMovementsParams['range'];
@@ -580,10 +620,11 @@ function AppHome() {
     : telegramProfile
       ? 'аккаунт Telegram'
       : 'откройте приложение через Telegram';
-  const visitorCountLabel = visitorCount.data?.uniqueIpCount.toLocaleString('ru-RU') ?? '—';
+  const visitorCountLabel = visitorCount.data?.uniqueIpCount.toLocaleString(language === 'en' ? 'en-US' : 'ru-RU') ?? '—';
 
-  return <div className="page-shell">
+  return <LocalizedTree language={language}><div className="page-shell">
     {bubbleMode && <BubbleMode
+      language={language}
       coins={visibleMarketCoins}
       range={range}
       marketLoading={market.isLoading}
@@ -606,17 +647,33 @@ function AppHome() {
       onClose={() => setBubbleMode(false)}
     />}
     <header className="topbar">
-      <div className="brand"><div className="brand-mark"><img src="/cryptobubbl-logo.webp" alt="" /></div><div><div className="brand-name">Crypto<span>Bubbl</span></div><small>@{BOT_USERNAME}</small></div></div>
+      <div className="brand"><div className="brand-mark"><img src="/cryptobubbl-logo.webp" alt="" /></div><div><div className="brand-name">Crypto<span>Bubbl</span></div><small>{dashboardTab === "liquidations" ? "BINANCE ЛИКВИДАЦИИ" : "BINANCE СИГНАЛЫ"}</small></div></div>
       <div className="topbar-right">
-        <div
+        <div className="language-switch" role="group" aria-label={language === 'ru' ? 'Язык интерфейса' : 'Interface language'}>
+          <Globe size={14} aria-hidden="true" />
+          <button
+            type="button"
+            aria-label={language === 'ru' ? 'Переключить язык на английский' : 'Switch language to Russian'}
+            title={language === 'ru' ? 'Переключить на английский' : 'Switch to Russian'}
+            onClick={() => setLanguage(language === 'ru' ? 'en' : 'ru')}
+            data-testid="button-language-toggle"
+          >
+            {language.toUpperCase()}
+          </button>
+        </div>
+        <button
           className="unique-ip-counter"
-          title="Уникальные IP за всё время. Сам IP-адрес не сохраняется."
-          aria-label={`Уникальные IP-адреса за всё время: ${visitorCountLabel}`}
+          title="Уникальные IP за всё время. Нажмите, чтобы открыть профиль Telegram."
+          aria-label={`Открыть профиль Telegram. Уникальные IP-адреса: ${visitorCountLabel}`}
+          aria-haspopup="dialog"
+          aria-expanded={telegramProfileOpen}
+          type="button"
+          onClick={() => setTelegramProfileOpen(true)}
           data-testid="unique-ip-counter"
         >
           <UserRound size={17} aria-hidden="true" />
           <span>{visitorCountLabel}</span>
-        </div>
+        </button>
         <button
           ref={telegramProfileButtonRef}
           className="telegram-user-badge"
@@ -719,24 +776,36 @@ function AppHome() {
         <div className="market-column">
           <section className="panel market-panel rise-in">
             <div className="section-heading market-heading">
-              <div><span className="section-kicker">ОБЗОР АКТИВОВ</span><h2>Рынок</h2><p className="subline">{market.data ? relative(market.data.updatedAt) : 'Цены и динамика за 24 часа'}</p></div>
+              <div><span className="section-kicker">ОБЗОР АКТИВОВ</span><h2>Рынок</h2><p className="subline">{market.data ? relative(market.data.updatedAt, language) : 'Цены и динамика за 24 часа'}</p></div>
               <div className="market-actions">
                 <button className="bubble-mode-launch" type="button" onClick={() => setBubbleMode(true)} data-testid="button-bubble-mode">
                   <span className="bubble-launch-mark" aria-hidden="true"><i /><i /><i /></span>
                   <span>Режим Bubble</span>
                 </button>
-                <button className={`market-live-toggle${draft.telegramAlertsEnabled ? ' running' : ''}`} type="button" disabled={telegramToggleDisabled} aria-pressed={draft.telegramAlertsEnabled} aria-label={draft.telegramAlertsEnabled ? 'Остановить отправку сигналов в Telegram' : 'Запустить отправку сигналов в Telegram'} title={!connected && !draft.telegramAlertsEnabled ? 'Подключите Telegram, чтобы включить отправку' : draft.telegramAlertsEnabled ? 'Остановить отправку сигналов в Telegram' : 'Запустить отправку сигналов в Telegram'} data-testid="button-telegram-alerts-toggle" onClick={toggleTelegramAlerts}>
-                  {draft.telegramAlertsEnabled ? <Square size={13} fill="currentColor" /> : <Play size={14} fill="currentColor" />}
-                  <span>{draft.telegramAlertsEnabled ? 'Стоп' : 'Старт'}</span>
-                </button>
+                <div className={`market-telegram-control${draft.telegramAlertsEnabled ? ' running' : ''}`}>
+                  <span className="market-telegram-label"><Send size={11} />Telegram</span>
+                  <button
+                    className={`switch market-alert-switch${draft.telegramAlertsEnabled ? ' on' : ''}`}
+                    type="button"
+                    role="switch"
+                    aria-checked={draft.telegramAlertsEnabled}
+                    disabled={telegramToggleDisabled}
+                    aria-label={draft.telegramAlertsEnabled ? 'Остановить отправку сигналов в Telegram' : 'Запустить отправку сигналов в Telegram'}
+                    title={!connected && !draft.telegramAlertsEnabled ? 'Подключите Telegram, чтобы включить отправку' : draft.telegramAlertsEnabled ? 'Остановить отправку сигналов в Telegram' : 'Запустить отправку сигналов в Telegram'}
+                    data-testid="button-telegram-alerts-toggle"
+                    onClick={toggleTelegramAlerts}
+                  >
+                    <span />
+                  </button>
+                </div>
               </div>
             </div>
             <div className="range-bar"><div className="range-label">РАНГ АКТИВОВ</div><div className="range-options" role="group" aria-label="Диапазон ранга">{RANK_RANGES.map(value => <button key={value} type="button" className={`range-option ${range === value ? 'selected' : ''}`} onClick={() => { setRange(value); patch('rankLimit', value); }} data-testid={`button-range-${value}`}>{rankRangeOptionLabel(value)}</button>)}</div><button className={`change-sort-button${sortMode !== 'marketCap' ? ' active' : ''}`} type="button" aria-pressed={sortMode !== 'marketCap'} aria-label={sortActionLabel} title={sortActionLabel} onClick={() => selectSortMode(nextSortMode)} data-testid="button-sort-changes"><TrendingUp size={14} className={sortMode === 'lossToGain' ? 'sort-icon reverse' : 'sort-icon'} /><span>Изменения</span></button></div>
             <div className="table-timeframes" role="group" aria-label="Период изменения для сортировки">
               {TABLE_PERIODS.map(period => <button key={period.value} type="button" className={`table-timeframe${sortPeriod === period.value ? ' selected' : ''}`} aria-pressed={sortPeriod === period.value} title={period.value === '1d' ? '24 часа' : period.label} onClick={() => selectChangePeriod(period.value)} data-testid={`button-table-period-${period.value}`}>{period.label}</button>)}
             </div>
-            {market.isError ? <QueryError text="Не удалось загрузить список активов." retry={() => void market.refetch()} /> : market.isLoading || (sortMode !== 'marketCap' && Boolean(activeMovementQuery?.isLoading)) ? <SkeletonRows /> : activeMovementQuery?.isError && sortMode !== 'marketCap' ? <QueryError text="Не удалось загрузить изменения за выбранный период." retry={() => void activeMovementQuery.refetch()} /> : tableCoins.length === 0 ? <EmptyState title={sortMode === 'marketCap' ? 'Активы пока не найдены' : 'Нет активов в выбранном диапазоне'} detail={sortMode === 'marketCap' ? 'Список появится после получения рыночных данных.' : `Нет изменений от ${number(selectedTableThresholds.fromPct)}% до ${number(selectedTableThresholds.toPct)}% за ${selectedTablePeriod.label}.`} /> :
-              <div className="coin-table-wrap" role="region" aria-label={`Таблица активов. Период изменения: ${selectedTablePeriod.label}.`} tabIndex={0}><table className="coin-table"><thead><tr><th>АКТИВ</th><th>ЦЕНА</th><th>{selectedTablePeriod.column}</th><th className="cap-col"><span className="cap-heading-full">КАПИТАЛИЗАЦИЯ</span><span className="cap-heading-short">КАПИТАЛИЗ.</span></th></tr></thead><tbody>{tableCoins.map(coin => <tr key={`${coin.symbol}-${coin.rank}`} data-testid={`market-coin-${coin.symbol}-${coin.rank}`}><td><div className="asset-cell"><span className="rank mono">{coin.rank}</span><CoinMark image={coin.image} symbol={coin.symbol} /><span className="asset-title"><b>{coin.name}</b><small>{coin.symbol}</small></span></div></td><td className="mono price-cell">{currency(coin.priceUsd)}</td><td><Direction value={getChangeForPeriod(coin, sortPeriod, changesByPeriod)} /></td><td className="mono cap-cell">{coin.marketCapUsd > 0 ? currency(coin.marketCapUsd, true) : '—'}</td></tr>)}</tbody></table></div>}
+            {market.isError ? <QueryError language={language} text="Не удалось загрузить список активов." retry={() => void market.refetch()} /> : market.isLoading || (sortMode !== 'marketCap' && Boolean(activeMovementQuery?.isLoading)) ? <SkeletonRows language={language} /> : activeMovementQuery?.isError && sortMode !== 'marketCap' ? <QueryError language={language} text="Не удалось загрузить изменения за выбранный период." retry={() => void activeMovementQuery.refetch()} /> : tableCoins.length === 0 ? <EmptyState title={sortMode === 'marketCap' ? 'Активы пока не найдены' : 'Нет активов в выбранном диапазоне'} detail={sortMode === 'marketCap' ? 'Список появится после получения рыночных данных.' : `Нет изменений от ${number(selectedTableThresholds.fromPct, language)}% до ${number(selectedTableThresholds.toPct, language)}% за ${selectedTablePeriod.label}.`} /> :
+              <div className="coin-table-wrap" role="region" aria-label={`Таблица активов. Период изменения: ${selectedTablePeriod.label}.`} tabIndex={0}><table className="coin-table"><thead><tr><th>АКТИВ</th><th>ЦЕНА</th><th>{selectedTablePeriod.column}</th><th className="cap-col"><span className="cap-heading-full">КАПИТАЛИЗАЦИЯ</span><span className="cap-heading-short">КАПИТАЛИЗ.</span></th></tr></thead><tbody>{tableCoins.map(coin => <tr key={`${coin.symbol}-${coin.rank}`} data-testid={`market-coin-${coin.symbol}-${coin.rank}`}><td><div className="asset-cell"><span className="rank mono">{coin.rank}</span><CoinMark image={coin.image} symbol={coin.symbol} /><span className="asset-title"><b>{coin.name}</b><small>{coin.symbol}</small></span></div></td><td className="mono price-cell">{currency(coin.priceUsd, false, language)}</td><td><Direction value={getChangeForPeriod(coin, sortPeriod, changesByPeriod)} language={language} /></td><td className="mono cap-cell">{coin.marketCapUsd > 0 ? currency(coin.marketCapUsd, true, language) : '—'}</td></tr>)}</tbody></table></div>}
             <div className="market-foot"><span><span className="live-dot" /> ДАННЫЕ РЫНКА</span><span>{market.data ? `${tableCoins.length} активов · ранг ${rankRangeLabel(range)}` : `Ранг ${rankRangeLabel(range)}`}</span></div>
           </section>
           <section className="panel feed-panel rise-in">
@@ -747,7 +816,7 @@ function AppHome() {
               <button className={`feed-sort-button fall${feedFilter === 'fall' ? ' active' : ''}`} type="button" disabled={!settings.data || updateSettings.isPending} aria-pressed={feedFilter === 'fall'} title="Показывать и отправлять в Telegram только падение" onClick={() => selectFeedFilter('fall')} data-testid="button-feed-fall"><ArrowDownRight size={15} />Падение</button>
             </div>
             <div className="feed-results" role="region" aria-label="Результаты сигналов цены" aria-busy={alerts.isLoading} tabIndex={0}>
-              {alerts.isError ? <QueryError text="Не удалось получить ленту сигналов." retry={() => void alerts.refetch()} /> : alerts.isLoading ? <div className="feed-loading">{Array.from({ length: 3 }, (_, i) => <div className="feed-skeleton" key={i} />)}</div> : priceAlerts.length === 0 ? <EmptyState title={feedFilter === 'all' ? 'Ценовых сигналов пока нет' : feedFilter === 'growth' ? 'Сигналов роста пока нет' : 'Сигналов падения пока нет'} detail={feedFilter === 'all' ? 'Когда рынок пересечёт ваши пороги, отчёт появится здесь и в Telegram.' : 'За выбранный период подходящих сигналов нет.'} /> : <div className="feed-list">{priceAlerts.map(alert => <AlertRow key={alert.id} alert={alert} />)}</div>}
+              {alerts.isError ? <QueryError language={language} text="Не удалось получить ленту сигналов." retry={() => void alerts.refetch()} /> : alerts.isLoading ? <div className="feed-loading">{Array.from({ length: 3 }, (_, i) => <div className="feed-skeleton" key={i} />)}</div> : priceAlerts.length === 0 ? <EmptyState title={feedFilter === 'all' ? 'Ценовых сигналов пока нет' : feedFilter === 'growth' ? 'Сигналов роста пока нет' : 'Сигналов падения пока нет'} detail={feedFilter === 'all' ? 'Когда рынок пересечёт ваши пороги, отчёт появится здесь и в Telegram.' : 'За выбранный период подходящих сигналов нет.'} /> : <div className="feed-list">{priceAlerts.map(alert => <AlertRow key={alert.id} alert={alert} language={language} />)}</div>}
             </div>
             <div className="feed-footer"><span>Ценовые отчёты доступны в Telegram и приложении</span><Send size={14} /></div>
           </section>
@@ -756,7 +825,7 @@ function AppHome() {
         <aside className="settings-column">
           <section className="panel settings-panel rise-in">
             <div className="section-heading"><div><span className="section-kicker">НАСТРОЙКИ</span><h2>Порог сигнала</h2></div></div>
-            {settings.isError && <QueryError text="Настройки не загружены. Можно изменить значения и сохранить." retry={() => void settings.refetch()} />}
+            {settings.isError && <QueryError language={language} text="Настройки не загружены. Можно изменить значения и сохранить." retry={() => void settings.refetch()} />}
             {settings.isLoading ? <div className="settings-skeleton"><i /><i /><i /><i /></div> : <div className="settings-form">
               <div className="field-block"><div className="field-top"><label>Изменение цены</label><span className="field-context">за {TABLE_PERIODS.find(period => period.value === draft.changePeriod)?.label ?? '1 день'}</span></div>
               <div className="table-timeframes settings-timeframes" role="group" aria-label="Период порога сигнала">
@@ -768,7 +837,7 @@ function AppHome() {
                 <label className="threshold-endpoint"><span>До</span><div className="input-shell"><input aria-label="Изменение цены до" type="number" min="0.1" max="100" step="0.1" value={selectedSettingsThresholds.toPct} onChange={event => { const input = event.currentTarget; const normalized = withoutLeadingZeros(input.value); if (normalized !== input.value) input.value = normalized; updatePeriodThreshold(draft.changePeriod, 'toPct', Number(normalized) || 0); }} data-testid="input-price-threshold-to" /><span>%</span></div></label>
               </div><p className="field-help">Сохраняет отдельный диапазон для каждого периода</p>{invalidThresholdPeriod && <p className="save-error" role="alert">Проверьте диапазон процентов за период {invalidThresholdPeriod.label}.</p>}</div>
               <div className="rule-separator" />
-              <ToggleRow title="Движение цены" detail={`${rankRangeLabel(range)} · ${TABLE_PERIODS.find(period => period.value === draft.changePeriod)?.label ?? '1 день'} · ±${number(selectedSettingsThresholds.fromPct)}–${number(selectedSettingsThresholds.toPct)}%`} checked={draft.watchPrice} onChange={value => patch('watchPrice', value)} testId="toggle-price-watch" />
+              <ToggleRow title="Движение цены" detail={`${rankRangeLabel(range)} · ${TABLE_PERIODS.find(period => period.value === draft.changePeriod)?.label ?? '1 день'} · ±${number(selectedSettingsThresholds.fromPct, language)}–${number(selectedSettingsThresholds.toPct, language)}%`} checked={draft.watchPrice} onChange={value => patch('watchPrice', value)} testId="toggle-price-watch" />
                <button className="save-button" type="button" disabled={updateSettings.isPending || !settings.data || thresholdInvalid} onClick={save} data-testid="button-save-settings">
                  {updateSettings.isPending ? <><span className="button-loader" /> Сохраняем</> : savedNotice ? <><Check size={16} /> Сохранено</> : <>Сохранить правила <ChevronDown size={16} className="save-arrow" /></>}
                </button>
@@ -782,17 +851,17 @@ function AppHome() {
         </aside>
       </section>
       <section className="metrics-grid metrics-grid-compact rise-in" aria-label="Сводка рынка">
-        <Metric icon={<Coins size={16} />} label="Активов в радаре" value={market.data ? number(visibleMarketCoins.length) : '—'} extra={`ранг ${rankRangeLabel(range)}`} loading={market.isLoading} />
-        <Metric icon={<Bell size={16} />} label="Сигналов сегодня" value={dash ? number(dash.alertsToday) : '—'} extra="за календарный день UTC" loading={dashboard.isLoading} />
-        <Metric icon={<ShieldCheck size={16} />} label="Активные правила" value={dash ? number(dash.activeRules) : '—'} extra="условия мониторинга" loading={dashboard.isLoading} />
-        <Metric icon={<TrendingUp size={16} />} label="BTC за 24 часа" value={dash ? <Direction value={dash.bitcoinChangePct} /> : '—'} extra={dash ? `капитализация ${currency(dash.totalMarketCapUsd, true)}` : 'глобальный рынок'} loading={dashboard.isLoading} />
+        <Metric icon={<Coins size={16} />} label="Активов в радаре" value={market.data ? number(visibleMarketCoins.length, language) : '—'} extra={`ранг ${rankRangeLabel(range)}`} loading={market.isLoading} />
+        <Metric icon={<Bell size={16} />} label="Сигналов сегодня" value={dash ? number(dash.alertsToday, language) : '—'} extra="за календарный день UTC" loading={dashboard.isLoading} />
+        <Metric icon={<ShieldCheck size={16} />} label="Активные правила" value={dash ? number(dash.activeRules, language) : '—'} extra="условия мониторинга" loading={dashboard.isLoading} />
+        <Metric icon={<TrendingUp size={16} />} label="BTC за 24 часа" value={dash ? <Direction value={dash.bitcoinChangePct} language={language} /> : '—'} extra={dash ? `капитализация ${currency(dash.totalMarketCapUsd, true, language)}` : 'глобальный рынок'} loading={dashboard.isLoading} />
       </section>
-      {dashboard.isError && <QueryError text="Не удалось загрузить сводку рынка." retry={() => void dashboard.refetch()} />}
+      {dashboard.isError && <QueryError language={language} text="Не удалось загрузить сводку рынка." retry={() => void dashboard.refetch()} />}
       </div> : <div id="liquidations-dashboard" role="tabpanel" aria-labelledby="tab-liquidations">
-        <LiquidationDashboard />
+        <LiquidationDashboard language={language} />
       </div>}
     </main>
-  </div>;
+  </div></LocalizedTree>;
 }
 function Metric({ icon, label, value, extra, loading }: { icon: ReactNode; label: string; value: ReactNode; extra: string; loading: boolean }) {
   return <div className="metric panel" data-testid={`metric-${label}`}><div className="metric-top"><span className="metric-icon">{icon}</span><span>{label}</span></div><div className="metric-value">{loading ? <span className="metric-skeleton" /> : value}</div><div className="metric-extra">{extra}</div></div>;
@@ -800,8 +869,8 @@ function Metric({ icon, label, value, extra, loading }: { icon: ReactNode; label
 function ToggleRow({ title, detail, checked, onChange, testId }: { title: string; detail: string; checked: boolean; onChange: (value: boolean) => void; testId: string }) {
   return <div className="toggle-row"><div><b>{title}</b><small>{detail}</small></div><button type="button" className={`switch ${checked ? 'on' : ''}`} role="switch" aria-checked={checked} aria-label={title} onClick={() => onChange(!checked)} data-testid={testId}><span /></button></div>;
 }
-function QueryError({ text, retry }: { text: string; retry: () => void }) {
-  return <div className="query-error"><CircleAlert size={17} /><span>{text}</span><button type="button" onClick={retry} data-testid="button-retry">Повторить</button></div>;
+function QueryError({ text, retry, language }: { text: string; retry: () => void; language: AppLanguage }) {
+  return <LocalizedTree language={language}><div className="query-error"><CircleAlert size={17} /><span>{text}</span><button type="button" onClick={retry} data-testid="button-retry">Повторить</button></div></LocalizedTree>;
 }
 function EmptyState({ title, detail }: { title: string; detail: string }) {
   return <div className="empty-state"><div className="empty-glyph"><Activity size={20} /></div><b>{title}</b><p>{detail}</p></div>;

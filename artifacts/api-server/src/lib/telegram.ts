@@ -1,4 +1,5 @@
 import { db, pool, alertSettingsTable, telegramChatsTable } from "@workspace/db";
+import { eq } from "drizzle-orm";
 import { logger } from "./logger";
 
 const token = process.env.TELEGRAM_BOT_TOKEN;
@@ -6,6 +7,7 @@ let username: string | null = null;
 let pollingStarted = false;
 const TELEGRAM_POLLING_LOCK_NAMESPACE = 0x43525950;
 const TELEGRAM_POLLING_LOCK_ID = 1;
+type TelegramLanguage = "en" | "ru";
 
 interface TelegramResponse<T> {
   ok: boolean;
@@ -18,7 +20,13 @@ interface TelegramUpdate {
   message?: {
     text?: string;
     chat: { id: number };
-    from?: { id: number; username?: string };
+    from?: { id: number; username?: string; language_code?: string };
+  };
+  callback_query?: {
+    id: string;
+    data?: string;
+    from: { id: number };
+    message?: { chat: { id: number } };
   };
 }
 
@@ -143,6 +151,309 @@ export async function sendTelegramPhoto(
   }
 }
 
+const BOT_LABELS: Record<
+  TelegramLanguage,
+  { start: string; stop: string; language: string; signals: string; liquidations: string }
+> = {
+  en: {
+    start: "▶️ Start",
+    stop: "⏹ Stop",
+    language: "🌐 Language",
+    signals: "📈 Signals",
+    liquidations: "💥 Liquidations",
+  },
+  ru: {
+    start: "▶️ Старт",
+    stop: "⏹ Стоп",
+    language: "🌐 Язык",
+    signals: "📈 Сигналы",
+    liquidations: "💥 Ликвидации",
+  },
+};
+
+const WELCOME_MESSAGE = [
+  "<b>CRYPTOBUBBL — YOUR BINANCE MARKET RADAR</b>",
+  "",
+  "Stay on top of the market with personal, real-time alerts.",
+  "",
+  "📊 <b>Price signals</b> — follow strong moves across ranked USDT-M Futures assets, with your own timeframe, percentage range, and growth or fall filters.",
+  "",
+  "💥 <b>Liquidation alerts</b> — track large and smaller liquidation events, choose the lookback period and asset rank, and use either a manual threshold or automatic per-coin levels.",
+  "",
+  "🫧 <b>Bubble market map</b> — spot the strongest movers at a glance.",
+  "",
+  "Your rules are saved to your Telegram account. Tap <b>Start</b> to enable delivery, or choose <b>Signals</b> or <b>Liquidations</b> to open their settings.",
+].join("\n");
+
+function normalizeBotLanguage(value?: string | null): TelegramLanguage {
+  return value?.toLowerCase().startsWith("ru") ? "ru" : "en";
+}
+
+function botReplyKeyboard(language: TelegramLanguage, deliveryEnabled: boolean) {
+  const labels = BOT_LABELS[language];
+  return {
+    keyboard: [
+      [deliveryEnabled ? labels.stop : labels.start, labels.language],
+      [labels.signals, labels.liquidations],
+    ],
+    resize_keyboard: true,
+    is_persistent: true,
+    input_field_placeholder: language === "ru" ? "Выберите действие" : "Choose an action",
+  };
+}
+
+function miniAppLaunchUrl(tab: "signals" | "liquidations", language: TelegramLanguage): string | null {
+  const appUrl = getMiniAppUrl();
+  if (!appUrl) return null;
+  const url = new URL(appUrl);
+  url.searchParams.set("tab", tab);
+  url.searchParams.set("lang", language);
+  return url.toString();
+}
+
+async function sendBotMenuMessage(
+  chatId: string,
+  text: string,
+  language: TelegramLanguage,
+  deliveryEnabled: boolean,
+  parseMode?: "HTML",
+): Promise<void> {
+  await telegramCall("sendMessage", {
+    chat_id: chatId,
+    text,
+    ...(parseMode ? { parse_mode: parseMode } : {}),
+    disable_web_page_preview: true,
+    reply_markup: botReplyKeyboard(language, deliveryEnabled),
+  });
+}
+
+async function telegramDeliveryEnabled(userId: string): Promise<boolean> {
+  const [settings] = await db
+    .select({ enabled: alertSettingsTable.telegramAlertsEnabled })
+    .from(alertSettingsTable)
+    .where(eq(alertSettingsTable.telegramUserId, userId))
+    .limit(1);
+  return Boolean(settings?.enabled);
+}
+
+async function sendMiniAppSection(
+  chatId: string,
+  tab: "signals" | "liquidations",
+  language: TelegramLanguage,
+): Promise<void> {
+  const appUrl = miniAppLaunchUrl(tab, language);
+  if (!appUrl) {
+    await sendTelegramText(
+      chatId,
+      language === "ru"
+        ? "Ссылка на мини-приложение пока не настроена."
+        : "The Mini App link is not configured yet.",
+    );
+    return;
+  }
+
+  const isSignals = tab === "signals";
+  await telegramCall("sendMessage", {
+    chat_id: chatId,
+    text: language === "ru"
+      ? isSignals
+        ? "Настройте фильтры сигналов цены и направление отправки."
+        : "Настройте период, диапазон активов и пороги ликвидаций."
+      : isSignals
+        ? "Set your price-signal filters, timeframes, and Telegram delivery direction."
+        : "Choose liquidation periods, tracked assets, and automatic or manual thresholds.",
+    reply_markup: {
+      inline_keyboard: [[{
+        text: language === "ru"
+          ? isSignals ? "Открыть сигналы" : "Открыть ликвидации"
+          : isSignals ? "Open signals" : "Open liquidations",
+        web_app: { url: appUrl },
+      }]],
+    },
+    disable_web_page_preview: true,
+  });
+}
+
+async function answerBotCallback(
+  callbackQueryId: string,
+  text: string,
+): Promise<void> {
+  await telegramCall("answerCallbackQuery", {
+    callback_query_id: callbackQueryId,
+    text,
+  });
+}
+
+async function handleLanguageCallback(update: NonNullable<TelegramUpdate["callback_query"]>): Promise<void> {
+  const match = update.data?.match(/^set-language:(en|ru)$/);
+  const language = match?.[1] as TelegramLanguage | undefined;
+  if (!language) {
+    await answerBotCallback(update.id, "Choose English or Russian.");
+    return;
+  }
+
+  const userId = String(update.from.id);
+  await db
+    .update(telegramChatsTable)
+    .set({ language })
+    .where(eq(telegramChatsTable.telegramUserId, userId));
+
+  const chatId = update.message?.chat.id;
+  await answerBotCallback(
+    update.id,
+    language === "ru" ? "Язык изменён на русский." : "Language set to English.",
+  );
+  if (chatId !== undefined) {
+    const deliveryEnabled = await telegramDeliveryEnabled(userId);
+    await sendBotMenuMessage(
+      String(chatId),
+      language === "ru" ? "Язык меню обновлён." : "Your bot language has been updated.",
+      language,
+      deliveryEnabled,
+    );
+  }
+}
+
+async function handleBotMessage(message: NonNullable<TelegramUpdate["message"]>): Promise<void> {
+  const text = message.text?.trim();
+  const telegramUserId = message.from?.id;
+  if (!text || telegramUserId === undefined) return;
+
+  const userId = String(telegramUserId);
+  const chatId = String(message.chat.id);
+  const startsBot = /^\/start(?:@\w+)?(?:\s|$)/i.test(text);
+
+  if (startsBot) {
+    const [existingChat] = await db
+      .select({ language: telegramChatsTable.language })
+      .from(telegramChatsTable)
+      .where(eq(telegramChatsTable.telegramUserId, userId))
+      .limit(1);
+    const language = existingChat
+      ? normalizeBotLanguage(existingChat.language)
+      : normalizeBotLanguage(message.from?.language_code);
+
+    await db
+      .insert(telegramChatsTable)
+      .values({
+        telegramUserId: userId,
+        chatId,
+        username: message.from?.username ?? null,
+        language,
+      })
+      .onConflictDoUpdate({
+        target: telegramChatsTable.telegramUserId,
+        set: {
+          chatId,
+          username: message.from?.username ?? null,
+          connectedAt: new Date(),
+        },
+      });
+    await db
+      .insert(alertSettingsTable)
+      .values({ telegramUserId: userId })
+      .onConflictDoNothing();
+
+    await sendBotMenuMessage(
+      chatId,
+      WELCOME_MESSAGE,
+      language,
+      await telegramDeliveryEnabled(userId),
+      "HTML",
+    );
+    return;
+  }
+
+  const [chat] = await db
+    .select({ language: telegramChatsTable.language })
+    .from(telegramChatsTable)
+    .where(eq(telegramChatsTable.telegramUserId, userId))
+    .limit(1);
+  if (!chat) {
+    await sendTelegramText(chatId, "Send /start to connect your Telegram account first.");
+    return;
+  }
+
+  const language = normalizeBotLanguage(chat.language);
+  const labels = BOT_LABELS[language];
+  const deliveryEnabled = await telegramDeliveryEnabled(userId);
+  const labelSets = Object.values(BOT_LABELS);
+
+  if (text === labels.start || text === "/start_alerts") {
+    await db
+      .insert(alertSettingsTable)
+      .values({ telegramUserId: userId, telegramAlertsEnabled: true })
+      .onConflictDoUpdate({
+        target: alertSettingsTable.telegramUserId,
+        set: { telegramAlertsEnabled: true, updatedAt: new Date() },
+      });
+    await sendBotMenuMessage(
+      chatId,
+      language === "ru"
+        ? "✅ Отправка сигналов в Telegram включена. Используются ваши сохранённые настройки."
+        : "✅ Telegram alert delivery is on. Your saved rules are now active.",
+      language,
+      true,
+    );
+    return;
+  }
+
+  if (text === labels.stop || text === "/stop_alerts") {
+    await db
+      .insert(alertSettingsTable)
+      .values({ telegramUserId: userId, telegramAlertsEnabled: false })
+      .onConflictDoUpdate({
+        target: alertSettingsTable.telegramUserId,
+        set: { telegramAlertsEnabled: false, updatedAt: new Date() },
+      });
+    await sendBotMenuMessage(
+      chatId,
+      language === "ru"
+        ? "⏸ Отправка сигналов остановлена. Настройки сохранены."
+        : "⏸ Telegram alert delivery is paused. Your saved rules are unchanged.",
+      language,
+      false,
+    );
+    return;
+  }
+
+  if (
+    text === labels.language ||
+    text === "/language" ||
+    text === "/lang" ||
+    labelSets.some((set) => text === set.language)
+  ) {
+    await telegramCall("sendMessage", {
+      chat_id: chatId,
+      text: "Choose your language / Выберите язык:",
+      reply_markup: {
+        inline_keyboard: [[
+          { text: "English", callback_data: "set-language:en" },
+          { text: "Русский", callback_data: "set-language:ru" },
+        ]],
+      },
+    });
+    return;
+  }
+
+  if (
+    text === labels.signals ||
+    text === "/signals" ||
+    labelSets.some((set) => text === set.signals)
+  ) {
+    await sendMiniAppSection(chatId, "signals", language);
+    return;
+  }
+
+  if (
+    text === labels.liquidations ||
+    text === "/liquidations" ||
+    labelSets.some((set) => text === set.liquidations)
+  ) {
+    await sendMiniAppSection(chatId, "liquidations", language);
+  }
+}
+
 async function acquireTelegramPollingLock() {
   while (true) {
     try {
@@ -183,7 +494,7 @@ async function pollTelegramUpdates(
       "getUpdates",
       {
         timeout: 25,
-        allowed_updates: ["message"],
+        allowed_updates: ["message", "callback_query"],
         ...(offset === undefined ? {} : { offset }),
       },
       AbortSignal.timeout(35_000),
@@ -196,54 +507,16 @@ async function pollTelegramUpdates(
 
     for (const update of updates) {
       offset = update.update_id + 1;
-      const message = update.message;
-      const telegramUserId = message?.from?.id;
-      const chatId = message?.chat.id;
-      if (
-        !message?.text?.trim().startsWith("/start") ||
-        telegramUserId === undefined ||
-        chatId === undefined
-      ) {
-        continue;
-      }
-
-      const userId = String(telegramUserId);
-      await db
-        .insert(telegramChatsTable)
-        .values({
-          telegramUserId: userId,
-          chatId: String(chatId),
-          username: message.from?.username ?? null,
-        })
-        .onConflictDoUpdate({
-          target: telegramChatsTable.telegramUserId,
-          set: {
-            chatId: String(chatId),
-            username: message.from?.username ?? null,
-            connectedAt: new Date(),
-          },
-        });
-      await db
-        .insert(alertSettingsTable)
-        .values({ telegramUserId: userId })
-        .onConflictDoNothing();
-
-      const appUrl = getMiniAppUrl();
-      if (appUrl) {
-        await telegramCall("sendMessage", {
-          chat_id: String(chatId),
-          text: "Crypto Alerts подключён. Настройте диапазон рынка и параметры отчётов в мини-приложении.",
-          reply_markup: {
-            inline_keyboard: [
-              [{ text: "Открыть мини-приложение", web_app: { url: appUrl } }],
-            ],
-          },
-          disable_web_page_preview: true,
-        });
-      } else {
-        await sendTelegramText(
-          String(chatId),
-          "Бот подключён. Адрес мини-приложения пока не настроен.",
+      try {
+        if (update.callback_query) {
+          await handleLanguageCallback(update.callback_query);
+          continue;
+        }
+        if (update.message) await handleBotMessage(update.message);
+      } catch (error) {
+        logger.warn(
+          { err: error, updateId: update.update_id },
+          "Failed to process Telegram bot update",
         );
       }
     }

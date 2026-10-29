@@ -30,6 +30,7 @@ export * from './getMarketCoinsRange';
 export * from './healthStatus';
 export * from './liquidationEvent';
 export * from './liquidationEventSide';
+export * from './liquidationEventThresholdSource';
 export * from './liquidationSettings';
 export * from './liquidationSettingsInput';
 export * from './liquidationSettingsInputPeriod';

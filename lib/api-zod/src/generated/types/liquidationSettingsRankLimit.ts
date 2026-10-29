@@ -10,10 +10,10 @@ export type LiquidationSettingsRankLimit = typeof LiquidationSettingsRankLimit[k
 
 
 export const LiquidationSettingsRankLimit = {
+  NUMBER_10: 10,
   NUMBER_100: 100,
   NUMBER_200: 200,
-  NUMBER_300: 300,
   NUMBER_400: 400,
-  NUMBER_1000: 1000,
+  NUMBER_500: 500,
   NUMBER_2000: 2000,
 } as const;

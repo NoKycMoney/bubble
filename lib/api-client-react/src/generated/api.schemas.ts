@@ -159,6 +159,15 @@ export const LiquidationEventSide = {
   short: 'short',
 } as const;
 
+export type LiquidationEventThresholdSource = typeof LiquidationEventThresholdSource[keyof typeof LiquidationEventThresholdSource];
+
+
+export const LiquidationEventThresholdSource = {
+  auto: 'auto',
+  manual: 'manual',
+  'manual-fallback': 'manual-fallback',
+} as const;
+
 export interface LiquidationEvent {
   id: string;
   symbol: string;
@@ -173,6 +182,12 @@ export interface LiquidationEvent {
   /** @minimum 0 */
   notionalUsd: number;
   occurredAt: string;
+  /** @minimum 0 */
+  thresholdUsd: number;
+  thresholdSource: LiquidationEventThresholdSource;
+  /** @minimum 0 */
+  thresholdSampleCount: number;
+  isLarge: boolean;
 }
 
 export interface LiquidationsResponse {
@@ -195,11 +210,11 @@ export type LiquidationSettingsRankLimit = typeof LiquidationSettingsRankLimit[k
 
 
 export const LiquidationSettingsRankLimit = {
+  NUMBER_10: 10,
   NUMBER_100: 100,
   NUMBER_200: 200,
-  NUMBER_300: 300,
   NUMBER_400: 400,
-  NUMBER_1000: 1000,
+  NUMBER_500: 500,
   NUMBER_2000: 2000,
 } as const;
 
@@ -211,6 +226,7 @@ export interface LiquidationSettings {
      * @maximum 1000000000000
      */
   minLargeUsd: number;
+  autoThresholdEnabled: boolean;
   watchLiquidations: boolean;
   updatedAt: string;
 }
@@ -230,11 +246,11 @@ export type LiquidationSettingsInputRankLimit = typeof LiquidationSettingsInputR
 
 
 export const LiquidationSettingsInputRankLimit = {
+  NUMBER_10: 10,
   NUMBER_100: 100,
   NUMBER_200: 200,
-  NUMBER_300: 300,
   NUMBER_400: 400,
-  NUMBER_1000: 1000,
+  NUMBER_500: 500,
   NUMBER_2000: 2000,
 } as const;
 
@@ -246,6 +262,7 @@ export interface LiquidationSettingsInput {
      * @maximum 1000000000000
      */
   minLargeUsd: number;
+  autoThresholdEnabled: boolean;
   watchLiquidations: boolean;
 }
 

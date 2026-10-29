@@ -1,15 +1,17 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import {
   Activity,
   ArrowDownRight,
   ArrowUpRight,
+  ChevronRight,
   Clock3,
 } from "lucide-react";
 import type {
   LiquidationEvent,
   LiquidationSettings,
 } from "@workspace/api-client-react";
+import { LocalizedTree, type AppLanguage } from "@/lib/i18n";
 import {
   getGetLiquidationSettingsQueryKey,
   getListLiquidationsQueryKey,
@@ -17,12 +19,7 @@ import {
   useListLiquidations,
   useUpdateLiquidationSettings,
 } from "@workspace/api-client-react";
-import {
-  rankRangeLabel,
-  rankRangeOptionLabel,
-  RANK_RANGES,
-  type RankRange,
-} from "@/lib/rank-range";
+const LIQUIDATION_TOPS = [10, 100, 200, 400, 500] as const;
 
 const PERIODS: { value: LiquidationSettings["period"]; label: string }[] = [
   { value: "15m", label: "15 мин" },
@@ -34,7 +31,11 @@ const PERIODS: { value: LiquidationSettings["period"]; label: string }[] = [
 
 type SettingsDraft = Pick<
   LiquidationSettings,
-  "period" | "rankLimit" | "minLargeUsd" | "watchLiquidations"
+  | "period"
+  | "rankLimit"
+  | "minLargeUsd"
+  | "autoThresholdEnabled"
+  | "watchLiquidations"
 >;
 type EventFilter = "all" | "large" | "small";
 type SaveState = "saved" | "pending" | "saving" | "error";
@@ -43,6 +44,7 @@ const DEFAULT_SETTINGS: SettingsDraft = {
   period: "1d",
   rankLimit: 100,
   minLargeUsd: 1_000_000,
+  autoThresholdEnabled: true,
   watchLiquidations: false,
 };
 
@@ -51,6 +53,7 @@ function settingsDraft(settings: LiquidationSettings): SettingsDraft {
     period: settings.period,
     rankLimit: settings.rankLimit,
     minLargeUsd: settings.minLargeUsd,
+    autoThresholdEnabled: settings.autoThresholdEnabled,
     watchLiquidations: settings.watchLiquidations,
   };
 }
@@ -59,8 +62,8 @@ function settingsFingerprint(settings: SettingsDraft): string {
   return JSON.stringify(settings);
 }
 
-function usd(value: number): string {
-  return new Intl.NumberFormat("ru-RU", {
+function usd(value: number, language: AppLanguage): string {
+  return new Intl.NumberFormat(language === "en" ? "en-US" : "ru-RU", {
     style: "currency",
     currency: "USD",
     notation: value >= 100_000 ? "compact" : "standard",
@@ -68,20 +71,19 @@ function usd(value: number): string {
   }).format(value);
 }
 
-function signalTime(value: string): string {
+function signalTime(value: string, language: AppLanguage): string {
   const time = new Date(value);
   if (Number.isNaN(time.getTime())) return "—";
-  return new Intl.DateTimeFormat("ru-RU", {
+  return new Intl.DateTimeFormat(language === "en" ? "en-US" : "ru-RU", {
     hour: "2-digit",
     minute: "2-digit",
   }).format(time);
 }
 
-function LiquidationRow({ event }: { event: LiquidationEvent }) {
+function LiquidationRow({ event, language }: { event: LiquidationEvent; language: AppLanguage }) {
   const isLong = event.side === "long";
   const Icon = isLong ? ArrowDownRight : ArrowUpRight;
-  return (
-    <article
+  return <LocalizedTree language={language}><article
       className={`liquidation-row ${isLong ? "long-liquidation" : "short-liquidation"}`}
       data-testid={`liquidation-row-${event.id}`}
     >
@@ -93,24 +95,35 @@ function LiquidationRow({ event }: { event: LiquidationEvent }) {
           <strong>
             {event.symbol} <span>{event.name}</span>
           </strong>
-          <b className="liquidation-size">{usd(event.notionalUsd)}</b>
+          <b className="liquidation-size">{usd(event.notionalUsd, language)}</b>
         </div>
         <p>
-          Ликвидация {isLong ? "лонгов" : "шортов"} · цена {usd(event.priceUsd)}
+          Ликвидация {isLong ? "лонгов" : "шортов"} · цена {usd(event.priceUsd, language)}
         </p>
         <div className="liquidation-meta">
           <span>Ранг #{event.rank}</span>
           <span className="liquidation-time">
             <Clock3 size={12} />
-            {signalTime(event.occurredAt)}
+            {signalTime(event.occurredAt, language)}
           </span>
         </div>
+        <p className="liquidation-threshold-note">
+          Порог {event.thresholdSource === "auto"
+            ? "авто"
+            : event.thresholdSource === "manual-fallback"
+              ? "ручной резерв"
+              : "вручную"}: {usd(event.thresholdUsd, language)}
+          {event.thresholdSource === "auto"
+            ? ` · ${event.thresholdSampleCount} событий за 7 дней`
+            : event.thresholdSource === "manual-fallback"
+              ? ` · истории пока ${event.thresholdSampleCount}/20`
+              : ""}
+        </p>
       </div>
-    </article>
-  );
+    </article></LocalizedTree>;
 }
 
-export default function LiquidationDashboard() {
+export default function LiquidationDashboard({ language }: { language: AppLanguage }) {
   const queryClient = useQueryClient();
   const settingsQuery = useGetLiquidationSettings();
   const eventsQuery = useListLiquidations({
@@ -125,6 +138,7 @@ export default function LiquidationDashboard() {
   const [eventFilter, setEventFilter] = useState<EventFilter>("all");
   const [saveState, setSaveState] = useState<SaveState>("saved");
   const savedFingerprint = useRef<string | null>(null);
+  const saveTimer = useRef<number | null>(null);
 
   useEffect(() => {
     if (settingsLoaded || !settingsQuery.data) return;
@@ -134,43 +148,56 @@ export default function LiquidationDashboard() {
     setSettingsLoaded(true);
   }, [settingsLoaded, settingsQuery.data]);
 
+  const saveDraftNow = useCallback(() => {
+    if (saveTimer.current !== null) {
+      window.clearTimeout(saveTimer.current);
+      saveTimer.current = null;
+    }
+    setSaveState("saving");
+    saveSettings(
+      { data: draft },
+      {
+        onSuccess: (saved) => {
+          const normalized = settingsDraft(saved);
+          savedFingerprint.current = settingsFingerprint(normalized);
+          queryClient.setQueryData(
+            getGetLiquidationSettingsQueryKey(),
+            saved,
+          );
+          void queryClient.invalidateQueries({
+            queryKey: getListLiquidationsQueryKey(),
+          });
+          setSaveState("saved");
+        },
+        onError: () => setSaveState("error"),
+      },
+    );
+  }, [draft, queryClient, saveSettings]);
+
   useEffect(() => {
     if (!settingsLoaded || !settingsQuery.data) return;
     const fingerprint = settingsFingerprint(draft);
     if (fingerprint === savedFingerprint.current) return;
     setSaveState("pending");
     const timer = window.setTimeout(() => {
-      setSaveState("saving");
-      saveSettings(
-        { data: draft },
-        {
-          onSuccess: (saved) => {
-            const normalized = settingsDraft(saved);
-            savedFingerprint.current = settingsFingerprint(normalized);
-            queryClient.setQueryData(
-              getGetLiquidationSettingsQueryKey(),
-              saved,
-            );
-            void queryClient.invalidateQueries({
-              queryKey: getListLiquidationsQueryKey(),
-            });
-            setSaveState("saved");
-          },
-          onError: () => setSaveState("error"),
-        },
-      );
+      saveTimer.current = null;
+      saveDraftNow();
     }, 450);
-    return () => window.clearTimeout(timer);
-  }, [draft, queryClient, saveSettings, settingsLoaded, settingsQuery.data]);
+    saveTimer.current = timer;
+    return () => {
+      window.clearTimeout(timer);
+      if (saveTimer.current === timer) saveTimer.current = null;
+    };
+  }, [draft, saveDraftNow, settingsLoaded, settingsQuery.data]);
 
   const visibleEvents = useMemo(() => {
     const events = eventsQuery.data?.events ?? [];
     return events.filter((event) => {
-      if (eventFilter === "large") return event.notionalUsd >= draft.minLargeUsd;
-      if (eventFilter === "small") return event.notionalUsd < draft.minLargeUsd;
+      if (eventFilter === "large") return event.isLarge;
+      if (eventFilter === "small") return !event.isLarge;
       return true;
     });
-  }, [draft.minLargeUsd, eventFilter, eventsQuery.data?.events]);
+  }, [eventFilter, eventsQuery.data?.events]);
 
   const updateDraft = <K extends keyof SettingsDraft>(
     key: K,
@@ -184,11 +211,10 @@ export default function LiquidationDashboard() {
       : saveState === "error"
         ? "Не удалось сохранить настройки"
         : settingsQuery.data?.updatedAt
-          ? `Сохранено: ${signalTime(settingsQuery.data.updatedAt)}`
+          ? `Сохранено: ${signalTime(settingsQuery.data.updatedAt, language)}`
           : "Настройки сохраняются автоматически";
 
-  return (
-    <div className="liquidations-page">
+  return <LocalizedTree language={language}><div className="liquidations-page">
       <section className="panel liquidation-settings-panel">
         <div className="section-heading">
           <div>
@@ -241,51 +267,84 @@ export default function LiquidationDashboard() {
             role="group"
             aria-label="Диапазон ранга для ликвидаций"
           >
-            {RANK_RANGES.map((range) => (
+            <button
+              type="button"
+              className={draft.rankLimit === 2000 ? "selected" : ""}
+              aria-pressed={draft.rankLimit === 2000}
+              onClick={() => updateDraft("rankLimit", 2000)}
+              data-testid="button-liquidation-rank-all"
+            >
+              Все
+            </button>
+            {LIQUIDATION_TOPS.map((range) => (
               <button
                 key={range}
                 type="button"
                 className={draft.rankLimit === range ? "selected" : ""}
                 aria-pressed={draft.rankLimit === range}
-                onClick={() => updateDraft("rankLimit", range as RankRange)}
+                onClick={() => updateDraft("rankLimit", range)}
                 data-testid={`button-liquidation-rank-${range}`}
               >
-                {rankRangeOptionLabel(range)}
+                ТОП-{range}
               </button>
             ))}
           </div>
           <p className="liquidation-setting-help">
-            Выбранный диапазон: {rankRangeLabel(draft.rankLimit)}
+            {draft.rankLimit === 2000
+              ? "Отслеживаются все активы из рейтинга Binance Futures."
+              : `Отслеживаются активы с рангом 1–${draft.rankLimit} по капитализации.`}
           </p>
         </div>
 
-        <div className="liquidation-setting-block">
-          <label className="liquidation-field-heading" htmlFor="liquidation-min-large">
-            <strong>Порог крупной ликвидации</strong>
-            <span>USD</span>
-          </label>
-          <div className="liquidation-amount-input">
-            <span>$</span>
-            <input
-              id="liquidation-min-large"
-              type="number"
-              min={0}
-              max={1_000_000_000_000}
-              step={100_000}
-              value={draft.minLargeUsd}
-              onChange={(event) => {
-                const parsed = Number(event.currentTarget.value);
-                if (Number.isFinite(parsed) && parsed >= 0) {
-                  updateDraft("minLargeUsd", parsed);
-                }
-              }}
-              aria-label="Порог крупной ликвидации в долларах"
-              data-testid="input-liquidation-min-large"
-            />
+        {!draft.autoThresholdEnabled && (
+          <div className="liquidation-setting-block">
+            <label className="liquidation-field-heading" htmlFor="liquidation-min-large">
+              <strong>Ручной порог крупной ликвидации</strong>
+              <span>USD</span>
+            </label>
+            <div className="liquidation-amount-input">
+              <span>$</span>
+              <input
+                id="liquidation-min-large"
+                type="number"
+                min={0}
+                max={1_000_000_000_000}
+                step={100_000}
+                value={draft.minLargeUsd}
+                onChange={(event) => {
+                  const parsed = Number(event.currentTarget.value);
+                  if (Number.isFinite(parsed) && parsed >= 0) {
+                    updateDraft("minLargeUsd", parsed);
+                  }
+                }}
+                aria-label="Порог крупной ликвидации в долларах"
+                data-testid="input-liquidation-min-large"
+              />
+            </div>
+            <p className="liquidation-setting-help">
+              События от этой суммы считаются крупными; меньшие отображаются как небольшие.
+            </p>
           </div>
-          <p className="liquidation-setting-help">
-            От этого значения события считаются крупными; меньшие отображаются как небольшие.
-          </p>
+        )}
+
+        <div className="liquidation-watch-row">
+          <div>
+            <strong>Авто-порог для каждой монеты</strong>
+            <p>
+              Рассчитывается по истории за 7 дней; до 20 событий используется сохранённый ручной порог.
+            </p>
+          </div>
+          <button
+            type="button"
+            className={`switch ${draft.autoThresholdEnabled ? "on" : ""}`}
+            role="switch"
+            aria-checked={draft.autoThresholdEnabled}
+            aria-label="Автоматически рассчитывать порог для каждой монеты"
+            onClick={() => updateDraft("autoThresholdEnabled", !draft.autoThresholdEnabled)}
+            data-testid="toggle-liquidation-auto-threshold"
+          >
+            <span />
+          </button>
         </div>
 
         <div className="liquidation-watch-row">
@@ -307,6 +366,16 @@ export default function LiquidationDashboard() {
             <span />
           </button>
         </div>
+        <button
+          type="button"
+          className="save-button liquidation-save-button"
+          onClick={saveDraftNow}
+          disabled={!settingsLoaded || saveState === "saving"}
+          data-testid="button-save-liquidation-settings"
+        >
+          {saveState === "saving" ? "Сохраняем…" : "Сохранить правила"}
+          <ChevronRight size={18} aria-hidden="true" />
+        </button>
         <p
           className={`liquidation-save-status autosave-${saveState}`}
           role="status"
@@ -401,7 +470,7 @@ export default function LiquidationDashboard() {
           ) : (
             <div className="liquidation-list">
               {visibleEvents.map((event) => (
-                <LiquidationRow key={event.id} event={event} />
+                <LiquidationRow key={event.id} event={event} language={language} />
               ))}
             </div>
           )}
@@ -417,10 +486,9 @@ export default function LiquidationDashboard() {
           </span>
           <span>
             {PERIODS.find((period) => period.value === draft.period)?.label} · ранг{" "}
-            {rankRangeLabel(draft.rankLimit)}
+            {draft.rankLimit === 2000 ? "Все" : `ТОП-${draft.rankLimit}`}
           </span>
         </div>
       </section>
-    </div>
-  );
+    </div></LocalizedTree>;
 }

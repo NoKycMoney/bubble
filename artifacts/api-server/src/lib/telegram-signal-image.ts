@@ -70,7 +70,8 @@ export async function renderTelegramSignalImage(
       <clipPath id="titleClip"><rect x="226" y="91" width="615" height="58"/></clipPath>
       <clipPath id="detailsClip"><rect x="226" y="164" width="765" height="42"/></clipPath>
     </defs>
-    <rect x="8" y="8" width="1184" height="254" rx="38" fill="url(#card)" stroke="#273149" stroke-width="2"/>
+    <rect width="1200" height="270" fill="#101524"/>
+    <rect x="8" y="8" width="1184" height="254" rx="38" fill="url(#card)" stroke="#101524" stroke-width="2"/>
     <rect x="8" y="50" width="13" height="170" rx="7" fill="${accent}"/>
     <circle cx="120" cy="135" r="77" fill="${iconFill}"/>
     <path d="${arrowPath}" fill="none" stroke="#f7f8ff" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>

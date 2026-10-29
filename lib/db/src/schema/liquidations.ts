@@ -16,6 +16,7 @@ export const liquidationSettingsTable = pgTable("crypto_liquidation_settings", {
   period: text("period").notNull().default("1d"),
   rankLimit: integer("rank_limit").notNull().default(100),
   minLargeUsd: real("min_large_usd").notNull().default(1_000_000),
+  autoThresholdEnabled: boolean("auto_threshold_enabled").notNull().default(true),
   watchLiquidations: boolean("watch_liquidations").notNull().default(false),
   updatedAt: timestamp("updated_at", { withTimezone: true })
     .notNull()
@@ -42,6 +43,10 @@ export const liquidationEventsTable = pgTable(
     uniqueIndex("crypto_liquidation_events_event_key_idx").on(table.eventKey),
     index("crypto_liquidation_events_occurred_at_idx").on(table.occurredAt),
     index("crypto_liquidation_events_rank_idx").on(table.rank),
+    index("crypto_liquidation_events_symbol_occurred_idx").on(
+      table.symbol,
+      table.occurredAt,
+    ),
   ],
 );
 

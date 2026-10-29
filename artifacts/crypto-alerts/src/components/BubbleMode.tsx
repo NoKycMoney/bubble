@@ -14,8 +14,10 @@ import type {
   MarketMovementCoin,
 } from '@workspace/api-client-react';
 import { ALL_ASSETS_RANGE, getRankRangeBounds, marketQueryRange, RANK_RANGES, rankRangeLabel } from '@/lib/rank-range';
+import { LocalizedTree, type AppLanguage } from '@/lib/i18n';
 
 type BubbleModeProps = {
+  language: AppLanguage;
   coins: MarketCoin[];
   range: number;
   marketLoading: boolean;
@@ -65,14 +67,13 @@ const PERIODS: { value: MarketCoinHistoryPeriod; label: string }[] = [
   { value: '1d', label: '1 день' },
   { value: '1w', label: '7 дней' },
 ];
-const numberFormat = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 2 });
-
-function signedPercent(value: number) {
-  return `${value >= 0 ? '+' : ''}${numberFormat.format(value)}%`;
+function signedPercent(value: number, language: AppLanguage) {
+  const locale = language === 'en' ? 'en-US' : 'ru-RU';
+  return `${value >= 0 ? '+' : ''}${new Intl.NumberFormat(locale, { maximumFractionDigits: 2 }).format(value)}%`;
 }
 
-function priceFormat(value: number) {
-  return new Intl.NumberFormat('ru-RU', {
+function priceFormat(value: number, language: AppLanguage) {
+  return new Intl.NumberFormat(language === 'en' ? 'en-US' : 'ru-RU', {
     style: 'currency',
     currency: 'USD',
     maximumFractionDigits: value < 0.0001 ? 10 : value < 0.01 ? 8 : value < 1 ? 6 : 2,
@@ -100,6 +101,7 @@ function BubbleLogo({ image, symbol, compact }: { image: string; symbol: string;
 }
 
 function BubbleMode({
+  language,
   coins,
   range,
   marketLoading,
@@ -534,7 +536,7 @@ function BubbleMode({
   }, [chartPoints]);
 
   const dateRange = chartPoints.length
-    ? `${new Intl.DateTimeFormat('ru-RU', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }).format(chartPoints[0].time)} — ${new Intl.DateTimeFormat('ru-RU', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }).format(chartPoints[chartPoints.length - 1].time)}`
+    ? `${new Intl.DateTimeFormat(language === 'en' ? 'en-US' : 'ru-RU', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }).format(chartPoints[0].time)} — ${new Intl.DateTimeFormat(language === 'en' ? 'en-US' : 'ru-RU', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }).format(chartPoints[chartPoints.length - 1].time)}`
     : '';
 
   const errorStatus = typeof history.error === 'object' && history.error !== null && 'status' in history.error
@@ -553,8 +555,7 @@ function BubbleMode({
       ? 'Сначала падение, затем рост'
       : 'Вернуться к сортировке по капитализации';
 
-  return (
-    <section className="bubble-mode" aria-label="Режим карты рынка" role="dialog" aria-modal="true">
+  return <LocalizedTree language={language}><section className="bubble-mode" aria-label="Режим карты рынка" role="dialog" aria-modal="true">
       <header className="bubble-topbar">
         <div className="bubble-brand">
           <span className="bubble-brand-mark"><img src="/cryptobubbl-logo.webp" alt="" /></span>
@@ -662,7 +663,7 @@ function BubbleMode({
                   const neutral = change === null;
                   const compact = size < 34;
                   const dot = size < 20;
-                  const label = change === null ? 'нет данных' : signedPercent(change);
+                  const label = change === null ? 'нет данных' : signedPercent(change, language);
                   const motionStyle = {
                     left: x,
                     top: y,
@@ -740,11 +741,11 @@ function BubbleMode({
               <BubbleLogo image={selected.image} symbol={selected.symbol} compact={false} />
               <div><strong>{selected.name}</strong><small>РАНГ #{selected.rank} · {selected.symbol}</small></div>
             </div>
-              <div className="bubble-current-price"><strong>{priceFormat(selected.priceUsd)}</strong><span className={selected.change24h >= 0 ? 'is-up-text' : 'is-down-text'}>{selected.change24h >= 0 ? <ArrowUpRight size={13} /> : <ArrowDownRight size={13} />}{signedPercent(selected.change24h)} <small>24Ч</small></span></div>
+              <div className="bubble-current-price"><strong>{priceFormat(selected.priceUsd, language)}</strong><span className={selected.change24h >= 0 ? 'is-up-text' : 'is-down-text'}>{selected.change24h >= 0 ? <ArrowUpRight size={13} /> : <ArrowDownRight size={13} />}{signedPercent(selected.change24h, language)} <small>24Ч</small></span></div>
           </div>
 
           <div className="bubble-chart-card">
-            <div className="bubble-chart-caption"><div><span>ЦЕНА · USD</span><strong>{history.data?.points.length ? priceFormat(chartPoints[chartPoints.length - 1]?.price ?? selected.priceUsd) : priceFormat(selected.priceUsd)}</strong></div><span className="chart-exchange">{history.data?.exchange ? `${history.data.exchange} · ${history.data.quoteAsset}` : 'SPOT · USD'}</span></div>
+            <div className="bubble-chart-caption"><div><span>ЦЕНА · USD</span><strong>{history.data?.points.length ? priceFormat(chartPoints[chartPoints.length - 1]?.price ?? selected.priceUsd, language) : priceFormat(selected.priceUsd, language)}</strong></div><span className="chart-exchange">{history.data?.exchange ? `${history.data.exchange} · ${history.data.quoteAsset}` : 'SPOT · USD'}</span></div>
             <div className="bubble-chart-area">
               {history.isLoading ? <div className="bubble-chart-status"><span className="bubble-chart-skeleton" /><span>Загружаем реальные свечи…</span></div>
                 : history.isError ? <div className="bubble-chart-status chart-error"><strong>{unsupported ? 'Пара недоступна' : 'Не удалось загрузить график'}</strong><span>{unsupported ? 'Для этого актива нет поддерживаемой торговой пары на источнике данных.' : 'Проверьте соединение и попробуйте ещё раз.'}</span><button type="button" onClick={() => void history.refetch()}>Повторить</button></div>
@@ -757,7 +758,7 @@ function BubbleMode({
                       {chartGeometry.coords.length > 0 && <circle cx={chartGeometry.coords[chartGeometry.coords.length - 1].x} cy={chartGeometry.coords[chartGeometry.coords.length - 1].y} r="4" className="bubble-chart-endpoint" />}
                     </svg>}
             </div>
-            {chartGeometry && !history.isLoading && !history.isError && <div className="bubble-chart-axis"><span>{priceFormat(chartGeometry.min)}</span><span>{dateRange}</span><span>{priceFormat(chartGeometry.max)}</span></div>}
+            {chartGeometry && !history.isLoading && !history.isError && <div className="bubble-chart-axis"><span>{priceFormat(chartGeometry.min, language)}</span><span>{dateRange}</span><span>{priceFormat(chartGeometry.max, language)}</span></div>}
             {history.data?.points.length ? <p className="bubble-chart-source"><Clock3 size={12} /> {history.data.exchange} · {history.data.quoteAsset} · данные свечей</p> : null}
           </div>
           <div className="bubble-periods" role="group" aria-label="Период графика">
@@ -766,8 +767,7 @@ function BubbleMode({
           <div className="bubble-chart-note">График построен по ценам реальных рыночных свечей. Стоимость может отличаться от агрегированной цены.</div>
         </div>
       )}
-    </section>
-  );
+    </section></LocalizedTree>;
 }
 
 function bubbleSize(coin: MarketCoin, count = 1) {

@@ -16,6 +16,7 @@ export interface LiquidationSettings {
      * @maximum 1000000000000
      */
   minLargeUsd: number;
+  autoThresholdEnabled: boolean;
   watchLiquidations: boolean;
   updatedAt: Date;
 }

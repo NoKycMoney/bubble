@@ -31,6 +31,7 @@ export const telegramChatsTable = pgTable("crypto_telegram_chats", {
   telegramUserId: text("telegram_user_id").primaryKey(),
   chatId: text("chat_id").notNull(),
   username: text("username"),
+  language: text("language").notNull().default("ru"),
   connectedAt: timestamp("connected_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
