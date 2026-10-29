@@ -37,7 +37,8 @@ import type {
   MarketCoinHistory,
   MarketMovementSnapshot,
   MarketSnapshot,
-  TelegramStatus
+  TelegramStatus,
+  UniqueIpCount
 } from './api.schemas';
 
 import { customFetch } from '../custom-fetch';
@@ -991,4 +992,179 @@ export function useGetTelegramStatus<TData = Awaited<ReturnType<typeof getTelegr
 
 
 
+
+export const getGetUniqueIpCountUrl = () => {
+
+
+
+
+  return `/api/visitors/count`
+}
+
+/**
+ * @summary Get the lifetime unique IP count
+ */
+export const getUniqueIpCount = async ( options?: Parameters<typeof customFetch>[1]): Promise<UniqueIpCount> => {
+
+  return customFetch<UniqueIpCount>(getGetUniqueIpCountUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetUniqueIpCountQueryKey = () => {
+    return [
+    `/api/visitors/count`
+    ] as const;
+    }
+
+
+export const getGetUniqueIpCountQueryOptions = <TData = Awaited<ReturnType<typeof getUniqueIpCount>>, TError = ErrorType<unknown>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getUniqueIpCount>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetUniqueIpCountQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getUniqueIpCount>>> = ({ signal }) => getUniqueIpCount({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getUniqueIpCount>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetUniqueIpCountQueryResult = NonNullable<Awaited<ReturnType<typeof getUniqueIpCount>>>
+export type GetUniqueIpCountQueryError = ErrorType<unknown>
+
+
+export function useGetUniqueIpCount<TData = Awaited<ReturnType<typeof getUniqueIpCount>>, TError = ErrorType<unknown>>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getUniqueIpCount>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getUniqueIpCount>>,
+          TError,
+          Awaited<ReturnType<typeof getUniqueIpCount>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetUniqueIpCount<TData = Awaited<ReturnType<typeof getUniqueIpCount>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getUniqueIpCount>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getUniqueIpCount>>,
+          TError,
+          Awaited<ReturnType<typeof getUniqueIpCount>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetUniqueIpCount<TData = Awaited<ReturnType<typeof getUniqueIpCount>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getUniqueIpCount>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary Get the lifetime unique IP count
+ */
+
+export function useGetUniqueIpCount<TData = Awaited<ReturnType<typeof getUniqueIpCount>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getUniqueIpCount>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetUniqueIpCountQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getTrackUniqueVisitorUrl = () => {
+
+
+
+
+  return `/api/visitors/track`
+}
+
+/**
+ * @summary Record the current visitor if their IP is new
+ */
+export const trackUniqueVisitor = async ( options?: Parameters<typeof customFetch>[1]): Promise<UniqueIpCount> => {
+
+  return customFetch<UniqueIpCount>(getTrackUniqueVisitorUrl(),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getTrackUniqueVisitorMutationKey = () => ['trackUniqueVisitor'] as const;
+
+export const getTrackUniqueVisitorMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof trackUniqueVisitor>>, TError,void, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof trackUniqueVisitor>>, TError,void, TContext> => {
+
+const mutationKey = getTrackUniqueVisitorMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof trackUniqueVisitor>>, void> = () => {
+
+
+          return  trackUniqueVisitor(requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type TrackUniqueVisitorMutationResult = NonNullable<Awaited<ReturnType<typeof trackUniqueVisitor>>>
+
+    export type TrackUniqueVisitorMutationError = ErrorType<unknown>
+
+
+    /**
+ * @summary Record the current visitor if their IP is new
+ */
+export const useTrackUniqueVisitor = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof trackUniqueVisitor>>, TError,void, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof trackUniqueVisitor>>,
+        TError,
+        void,
+        TContext
+      > => {
+      return useMutation(getTrackUniqueVisitorMutationOptions(options), queryClient);
+    }
 

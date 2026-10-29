@@ -6,6 +6,7 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { AlertSettingsInputChangePeriod } from './alertSettingsInputChangePeriod';
+import type { AlertSettingsInputChangeSortMode } from './alertSettingsInputChangeSortMode';
 import type { AlertSettingsInputRankLimit } from './alertSettingsInputRankLimit';
 import type { AlertSettingsInputTelegramDirection } from './alertSettingsInputTelegramDirection';
 import type { PriceChangeThresholdsByPeriod } from './priceChangeThresholdsByPeriod';
@@ -13,6 +14,7 @@ import type { PriceChangeThresholdsByPeriod } from './priceChangeThresholdsByPer
 export interface AlertSettingsInput {
   rankLimit: AlertSettingsInputRankLimit;
   changePeriod: AlertSettingsInputChangePeriod;
+  changeSortMode: AlertSettingsInputChangeSortMode;
   /**
      * @minimum 0
      * @maximum 100

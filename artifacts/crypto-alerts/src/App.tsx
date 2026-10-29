@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { QueryClient, QueryClientProvider, useQueryClient } from '@tanstack/react-query';
-import { Activity, ArrowDownRight, ArrowUpRight, Bell, Check, ChevronDown, CircleAlert, Clock3, Coins, Play, RotateCcw, Send, ShieldCheck, Square, TrendingUp } from 'lucide-react';
+import { Activity, ArrowDownRight, ArrowUpRight, Bell, Check, ChevronDown, CircleAlert, Clock3, Coins, Play, RotateCcw, Send, ShieldCheck, Square, TrendingUp, UserRound } from 'lucide-react';
 import { Alert, AlertSettings } from '@workspace/api-client-react';
 import type { GetMarketCoinMovementsParams, MarketCoin } from '@workspace/api-client-react';
 import BubbleMode from '@/components/BubbleMode';
@@ -11,15 +11,19 @@ import {
   getGetMarketCoinMovementsQueryKey,
   getGetMarketCoinsQueryKey,
   getGetTelegramStatusQueryKey,
+  getGetUniqueIpCountQueryKey,
   getListAlertsQueryKey,
   useGetAlertSettings,
   useGetAlertsDashboard,
   useGetMarketCoinMovements,
   useGetMarketCoins,
   useGetTelegramStatus,
+  useGetUniqueIpCount,
   useHealthCheck,
   useListAlerts,
   useUpdateAlertSettings,
+  useTrackUniqueVisitor,
+  updateAlertSettings,
   setAuthTokenGetter,
 } from '@workspace/api-client-react';
 
@@ -67,6 +71,7 @@ function getChangeForPeriod(coin: Pick<MarketCoin, 'rank' | 'change24h'>, period
 const blankSettings: AlertSettings = {
   rankLimit: 100,
   changePeriod: '1d',
+  changeSortMode: 'marketCap',
   changeThresholdFromPct: 10,
   changeThresholdToPct: 100,
   changeThresholdsByPeriod: DEFAULT_THRESHOLDS_BY_PERIOD,
@@ -75,6 +80,31 @@ const blankSettings: AlertSettings = {
   telegramDirection: 'both',
   updatedAt: '',
 };
+function settingsValues(settings: AlertSettings) {
+  return JSON.stringify({
+    rankLimit: settings.rankLimit,
+    changePeriod: settings.changePeriod,
+    changeSortMode: settings.changeSortMode,
+    changeThresholdsByPeriod: settings.changeThresholdsByPeriod,
+    watchPrice: settings.watchPrice,
+    telegramAlertsEnabled: settings.telegramAlertsEnabled,
+    telegramDirection: settings.telegramDirection,
+  });
+}
+function settingsInput(settings: AlertSettings) {
+  const selectedThreshold = settings.changeThresholdsByPeriod[settings.changePeriod];
+  return {
+    rankLimit: settings.rankLimit,
+    changePeriod: settings.changePeriod,
+    changeSortMode: settings.changeSortMode,
+    changeThresholdFromPct: Number(selectedThreshold.fromPct),
+    changeThresholdToPct: Number(selectedThreshold.toPct),
+    changeThresholdsByPeriod: settings.changeThresholdsByPeriod,
+    watchPrice: settings.watchPrice,
+    telegramAlertsEnabled: settings.telegramAlertsEnabled,
+    telegramDirection: settings.telegramDirection,
+  };
+}
 
 function currency(value?: number | null, compact = false) {
   if (value == null || !Number.isFinite(value)) return '—';
@@ -117,6 +147,15 @@ function CoinMark({ image, symbol }: { image: string; symbol: string }) {
     ? <img className="coin-mark" src={image} alt="" onError={() => setFailed(true)} />
     : <span className="coin-fallback">{symbol.slice(0, 1)}</span>;
 }
+function TelegramAvatar({ photoUrl }: { photoUrl: string | null }) {
+  const [imageFailed, setImageFailed] = useState(false);
+  useEffect(() => setImageFailed(false), [photoUrl]);
+  return <span className="telegram-user-avatar">
+    {photoUrl && !imageFailed
+      ? <img src={photoUrl} alt="" referrerPolicy="no-referrer" onError={() => setImageFailed(true)} />
+      : <UserRound size={17} aria-hidden="true" />}
+  </span>;
+}
 function AlertRow({ alert }: { alert: Alert }) {
   const rise = (alert.changePct ?? 0) >= 0;
   const periodLabel = TABLE_PERIODS.find(period => period.value === alert.changePeriod)?.label;
@@ -131,6 +170,13 @@ function AlertRow({ alert }: { alert: Alert }) {
 }
 function AppHome() {
   const queryClient = useQueryClient();
+  const visitorCount = useGetUniqueIpCount({ query: { refetchInterval: 30_000 } });
+  const trackVisitor = useTrackUniqueVisitor({
+    mutation: {
+      onSuccess: result => queryClient.setQueryData(getGetUniqueIpCountQueryKey(), result),
+    },
+  });
+  const visitorTracked = useRef(false);
   const [range, setRange] = useState<RankRange>(100);
   const [draft, setDraft] = useState<AlertSettings>(blankSettings);
   const [savedNotice, setSavedNotice] = useState(false);
@@ -138,8 +184,14 @@ function AppHome() {
   const [sortMode, setSortMode] = useState<ChangeSortMode>('marketCap');
   const [sortPeriod, setSortPeriod] = useState<TablePeriod>('1d');
   const [feedFilter, setFeedFilter] = useState<'all' | 'growth' | 'fall'>('all');
+  const [autoSaveState, setAutoSaveState] = useState<'saved' | 'pending' | 'saving' | 'error'>('saved');
   const settingsInitialized = useRef(false);
   const savedSettingsRef = useRef<AlertSettings>(blankSettings);
+  const draftRef = useRef(draft);
+  const skipAutoSaveOnce = useRef(false);
+  const failedAutoSaveRef = useRef<string | null>(null);
+  const closeSaveFingerprintRef = useRef<string | null>(null);
+  draftRef.current = draft;
   const marketRange = marketQueryRange(range);
   const market = useGetMarketCoins({ range: marketRange }, { query: { refetchInterval: 30_000 } });
   const movementRange = marketRange as GetMarketCoinMovementsParams['range'];
@@ -180,22 +232,58 @@ function AppHome() {
   const connected = telegram.data?.connected ?? dashboard.data?.telegramConnected ?? false;
 
   useEffect(() => {
+    if (visitorTracked.current) return;
+    visitorTracked.current = true;
+    trackVisitor.mutate();
+  }, [trackVisitor.mutate]);
+
+  useEffect(() => {
+    const flushSettingsBeforeClose = () => {
+      if (!settingsInitialized.current) return;
+      const snapshot = draftRef.current;
+      const threshold = snapshot.changeThresholdsByPeriod[snapshot.changePeriod];
+      const fingerprint = settingsValues(snapshot);
+      if (
+        threshold.fromPct < 0
+        || threshold.toPct < 0.1
+        || threshold.fromPct > threshold.toPct
+        || threshold.toPct > 100
+        || fingerprint === settingsValues(savedSettingsRef.current)
+        || fingerprint === closeSaveFingerprintRef.current
+      ) return;
+      closeSaveFingerprintRef.current = fingerprint;
+      void updateAlertSettings(settingsInput(snapshot), { keepalive: true }).catch(() => {
+        closeSaveFingerprintRef.current = null;
+      });
+    };
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'hidden') flushSettingsBeforeClose();
+    };
+    window.addEventListener('pagehide', flushSettingsBeforeClose);
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    return () => {
+      window.removeEventListener('pagehide', flushSettingsBeforeClose);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+    };
+  }, []);
+
+  useEffect(() => {
     if (settings.data) {
       const normalizedSettings = {
         ...settings.data,
         rankLimit: settings.data.rankLimit === 500 ? 1000 : settings.data.rankLimit,
       };
+      const hasUnsavedChanges = settingsInitialized.current
+        && settingsValues(draftRef.current) !== settingsValues(savedSettingsRef.current);
       savedSettingsRef.current = normalizedSettings;
+      if (hasUnsavedChanges) return;
+      skipAutoSaveOnce.current = true;
       setDraft(normalizedSettings);
       setRange(normalizedSettings.rankLimit as RankRange);
       setFeedFilter(normalizedSettings.telegramDirection === 'both' ? 'all' : normalizedSettings.telegramDirection);
       setSortPeriod(normalizedSettings.changePeriod);
       if (!settingsInitialized.current) {
-        const selectedThreshold = normalizedSettings.changeThresholdsByPeriod[normalizedSettings.changePeriod];
-        const hasCustomPriceFilter = normalizedSettings.changePeriod !== '1d'
-          || selectedThreshold.fromPct !== 10
-          || selectedThreshold.toPct !== 100;
-        setSortMode(hasCustomPriceFilter ? 'gainToLoss' : 'marketCap');
+        setSortMode(normalizedSettings.changeSortMode);
         settingsInitialized.current = true;
       }
     }
@@ -211,6 +299,7 @@ function AppHome() {
       return {
         ...current,
         changePeriod: period,
+        changeSortMode: 'gainToLoss',
         changeThresholdFromPct: threshold.fromPct,
         changeThresholdToPct: threshold.toPct,
       };
@@ -226,6 +315,7 @@ function AppHome() {
         ...current.changeThresholdsByPeriod,
         [period]: threshold,
       },
+      ...(activateFilter ? { changeSortMode: 'gainToLoss' as const } : {}),
       ...(current.changePeriod === period
         ? {
             changeThresholdFromPct: threshold.fromPct,
@@ -246,40 +336,41 @@ function AppHome() {
     telegramAlertsEnabled: boolean,
     showSavedMessage: boolean,
     overrides: Partial<AlertSettings> = {},
-    options: { baseSettings?: AlertSettings; preserveDraft?: boolean } = {},
+    options: { baseSettings?: AlertSettings; preserveDraft?: boolean; autoSave?: boolean } = {},
   ) => {
     const settingsToSave = { ...(options.baseSettings ?? draft), ...overrides };
-    const selectedThreshold = settingsToSave.changeThresholdsByPeriod[settingsToSave.changePeriod];
     setSavedNotice(false);
-    updateSettings.mutate({ data: {
-      rankLimit: settingsToSave.rankLimit,
-      changePeriod: settingsToSave.changePeriod,
-      changeThresholdFromPct: Number(selectedThreshold.fromPct),
-      changeThresholdToPct: Number(selectedThreshold.toPct),
-      changeThresholdsByPeriod: settingsToSave.changeThresholdsByPeriod,
-      watchPrice: settingsToSave.watchPrice,
-      telegramAlertsEnabled,
-      telegramDirection: settingsToSave.telegramDirection,
-    } }, {
+    updateSettings.mutate({ data: settingsInput({ ...settingsToSave, telegramAlertsEnabled }) }, {
       onSuccess: result => {
         const normalizedSettings = {
           ...result,
           rankLimit: result.rankLimit === 500 ? 1000 : result.rankLimit,
         };
         savedSettingsRef.current = normalizedSettings;
+        failedAutoSaveRef.current = null;
         if (options.preserveDraft) {
-          setDraft(current => ({
-            ...current,
-            telegramAlertsEnabled: normalizedSettings.telegramAlertsEnabled,
-            telegramDirection: normalizedSettings.telegramDirection,
-          }));
-          setFeedFilter(normalizedSettings.telegramDirection === 'both' ? 'all' : normalizedSettings.telegramDirection);
+          const draftStillMatchesSaved = settingsValues(draftRef.current) === settingsValues(settingsToSave);
+          if (draftStillMatchesSaved) {
+            skipAutoSaveOnce.current = true;
+            setDraft(normalizedSettings);
+            setRange(normalizedSettings.rankLimit as RankRange);
+            setSortPeriod(normalizedSettings.changePeriod);
+            setSortMode(normalizedSettings.changeSortMode);
+            setFeedFilter(normalizedSettings.telegramDirection === 'both' ? 'all' : normalizedSettings.telegramDirection);
+          }
+          if (options.autoSave) {
+            setAutoSaveState('saved');
+            queryClient.setQueryData(getGetAlertSettingsQueryKey(), normalizedSettings);
+            void queryClient.invalidateQueries({ queryKey: getGetAlertsDashboardQueryKey() });
+            void queryClient.invalidateQueries({ queryKey: getListAlertsQueryKey() });
+          }
           return;
         }
         setDraft(normalizedSettings);
         setRange(normalizedSettings.rankLimit as RankRange);
         setFeedFilter(normalizedSettings.telegramDirection === 'both' ? 'all' : normalizedSettings.telegramDirection);
         setSavedNotice(showSavedMessage);
+        setAutoSaveState('saved');
         void queryClient.invalidateQueries({ queryKey: getGetAlertSettingsQueryKey() });
         void queryClient.invalidateQueries({ queryKey: getGetAlertsDashboardQueryKey() });
         void queryClient.invalidateQueries({ queryKey: getGetMarketCoinsQueryKey({ range: marketQueryRange(normalizedSettings.rankLimit) }) });
@@ -288,6 +379,11 @@ function AppHome() {
       },
       onError: () => {
         if (!options.preserveDraft) return;
+        if (options.autoSave) {
+          failedAutoSaveRef.current = settingsValues(settingsToSave);
+          setAutoSaveState('error');
+          return;
+        }
         const savedDirection = savedSettingsRef.current.telegramDirection;
         setDraft(current => ({ ...current, telegramDirection: savedDirection }));
         setFeedFilter(savedDirection === 'both' ? 'all' : savedDirection);
@@ -301,18 +397,50 @@ function AppHome() {
     patch('telegramDirection', telegramDirection);
     if (!settings.data) return;
     persistSettings(draft.telegramAlertsEnabled, false, { telegramDirection }, {
-      baseSettings: savedSettingsRef.current,
+      baseSettings: draft,
       preserveDraft: true,
     });
   };
+  useEffect(() => {
+    if (!settings.data || !settingsInitialized.current || updateSettings.isPending) return;
+    if (skipAutoSaveOnce.current) {
+      skipAutoSaveOnce.current = false;
+      return;
+    }
+    const snapshot = draft;
+    const snapshotValues = settingsValues(snapshot);
+    const threshold = snapshot.changeThresholdsByPeriod[snapshot.changePeriod];
+    if (threshold.fromPct < 0 || threshold.toPct < 0.1 || threshold.fromPct > threshold.toPct || threshold.toPct > 100) {
+      setAutoSaveState('pending');
+      return;
+    }
+    if (snapshotValues === settingsValues(savedSettingsRef.current)) {
+      setAutoSaveState('saved');
+      return;
+    }
+    if (failedAutoSaveRef.current === snapshotValues) {
+      setAutoSaveState('error');
+      return;
+    }
+    setAutoSaveState('pending');
+    const timer = window.setTimeout(() => {
+      setAutoSaveState('saving');
+      persistSettings(snapshot.telegramAlertsEnabled, false, {}, {
+        baseSettings: snapshot,
+        preserveDraft: true,
+        autoSave: true,
+      });
+    }, 450);
+    return () => window.clearTimeout(timer);
+    }, [draft, settings.data, updateSettings.isPending]);
   const save = () => {
+    failedAutoSaveRef.current = null;
     setSortPeriod(draft.changePeriod);
-    const selectedThreshold = draft.changeThresholdsByPeriod[draft.changePeriod];
-    const hasCustomPriceFilter = draft.changePeriod !== '1d'
-      || selectedThreshold.fromPct !== 10
-      || selectedThreshold.toPct !== 100;
-    setSortMode(hasCustomPriceFilter ? 'gainToLoss' : 'marketCap');
     persistSettings(draft.telegramAlertsEnabled, true);
+  };
+  const selectSortMode = (mode: ChangeSortMode) => {
+    setSortMode(mode);
+    patch('changeSortMode', mode);
   };
   const resetPriceChangeFilter = (period: TablePeriod = draft.changePeriod) => {
     setPeriodThresholds(period, { fromPct: 0, toPct: 100 }, false);
@@ -412,6 +540,16 @@ function AppHome() {
     : sortMode === 'gainToLoss'
       ? `Сначала падение, затем рост за ${selectedTablePeriod.label}`
       : 'Вернуться к сортировке по капитализации';
+  const telegramProfile = telegram.data?.userProfile;
+  const telegramDisplayName = telegramProfile
+    ? [telegramProfile.firstName, telegramProfile.lastName].filter(Boolean).join(' ')
+    : 'Telegram';
+  const telegramHandle = telegramProfile?.username
+    ? `@${telegramProfile.username}`
+    : telegramProfile
+      ? 'аккаунт Telegram'
+      : 'откройте приложение через Telegram';
+  const visitorCountLabel = visitorCount.data?.uniqueIpCount.toLocaleString('ru-RU') ?? '—';
 
   return <div className="page-shell">
     {bubbleMode && <BubbleMode
@@ -429,7 +567,7 @@ function AppHome() {
         patch('rankLimit', nextRange);
       }}
       onPeriodChange={selectChangePeriod}
-      onSortModeChange={setSortMode}
+      onSortModeChange={selectSortMode}
       onFeedFilterChange={selectFeedFilter}
       onThresholdFromChange={value => updatePeriodThreshold(sortPeriod, 'fromPct', value)}
       onThresholdToChange={value => updatePeriodThreshold(sortPeriod, 'toPct', value)}
@@ -439,8 +577,26 @@ function AppHome() {
     <header className="topbar">
       <div className="brand"><div className="brand-mark"><img src="/cryptobubbl-logo.webp" alt="" /></div><div><div className="brand-name">Crypto<span>Bubbl</span></div><small>@{BOT_USERNAME}</small></div></div>
       <div className="topbar-right">
+        <div
+          className="unique-ip-counter"
+          title="Уникальные IP за всё время. Сам IP-адрес не сохраняется."
+          aria-label={`Уникальные IP-адреса за всё время: ${visitorCountLabel}`}
+          data-testid="unique-ip-counter"
+        >
+          <UserRound size={17} aria-hidden="true" />
+          <span>{visitorCountLabel}</span>
+        </div>
+        <div
+          className="telegram-user-badge"
+          title={`${telegramDisplayName}${telegramProfile?.username ? ` · @${telegramProfile.username}` : ''}`}
+          aria-label={`Пользователь Telegram: ${telegramDisplayName}${telegramProfile?.username ? `, @${telegramProfile.username}` : ''}`}
+          data-testid="telegram-user-profile"
+        >
+          <span className="telegram-user-copy"><strong>{telegramDisplayName}</strong><small>{telegramHandle}</small></span>
+          <TelegramAvatar photoUrl={telegramProfile?.photoUrl ?? null} />
+        </div>
         <div className={`connection-pill ${connected ? 'online' : 'offline'}`} data-testid="status-telegram">
-          <span className="status-dot" />{telegram.isLoading ? 'Проверяем Telegram' : connected ? `Telegram${telegram.data?.botUsername ? ` · @${telegram.data.botUsername}` : ' подключён'}` : 'Telegram не подключён'}
+          <span className="status-dot" /><span className="connection-label">{telegram.isLoading ? 'Проверяем Telegram' : connected ? `Telegram${telegram.data?.botUsername ? ` · @${telegram.data.botUsername}` : ' подключён'}` : 'Telegram не подключён'}</span>
         </div>
         <span className={`api-health ${health.isError ? 'health-error' : ''}`} title={health.isError ? 'Сервер недоступен' : 'Статус API'}><span />{health.isLoading ? 'связь…' : health.isError ? 'нет связи' : 'система активна'}</span>
       </div>
@@ -462,7 +618,7 @@ function AppHome() {
                 </button>
               </div>
             </div>
-            <div className="range-bar"><div className="range-label">РАНГ АКТИВОВ</div><div className="range-options" role="group" aria-label="Диапазон ранга">{RANK_RANGES.map(value => <button key={value} type="button" className={`range-option ${range === value ? 'selected' : ''}`} onClick={() => { setRange(value); patch('rankLimit', value); }} data-testid={`button-range-${value}`}>{rankRangeOptionLabel(value)}</button>)}</div><button className={`change-sort-button${sortMode !== 'marketCap' ? ' active' : ''}`} type="button" aria-pressed={sortMode !== 'marketCap'} aria-label={sortActionLabel} title={sortActionLabel} onClick={() => setSortMode(nextSortMode)} data-testid="button-sort-changes"><TrendingUp size={14} className={sortMode === 'lossToGain' ? 'sort-icon reverse' : 'sort-icon'} /><span>Изменения</span></button></div>
+            <div className="range-bar"><div className="range-label">РАНГ АКТИВОВ</div><div className="range-options" role="group" aria-label="Диапазон ранга">{RANK_RANGES.map(value => <button key={value} type="button" className={`range-option ${range === value ? 'selected' : ''}`} onClick={() => { setRange(value); patch('rankLimit', value); }} data-testid={`button-range-${value}`}>{rankRangeOptionLabel(value)}</button>)}</div><button className={`change-sort-button${sortMode !== 'marketCap' ? ' active' : ''}`} type="button" aria-pressed={sortMode !== 'marketCap'} aria-label={sortActionLabel} title={sortActionLabel} onClick={() => selectSortMode(nextSortMode)} data-testid="button-sort-changes"><TrendingUp size={14} className={sortMode === 'lossToGain' ? 'sort-icon reverse' : 'sort-icon'} /><span>Изменения</span></button></div>
             <div className="table-timeframes" role="group" aria-label="Период изменения для сортировки">
               {TABLE_PERIODS.map(period => <button key={period.value} type="button" className={`table-timeframe${sortPeriod === period.value ? ' selected' : ''}`} aria-pressed={sortPeriod === period.value} title={period.value === '1d' ? '24 часа' : period.label} onClick={() => selectChangePeriod(period.value)} data-testid={`button-table-period-${period.value}`}>{period.label}</button>)}
             </div>
@@ -505,7 +661,9 @@ function AppHome() {
                </button>
                {updateSettings.isError && <p className="save-error" role="alert">Не удалось сохранить настройки. Проверьте соединение и попробуйте снова.</p>}
                {savedNotice && <p className="save-success" role="status">Настройки обновлены. Сигналы будут приходить по новым правилам.</p>}
-               {draft.updatedAt && <p className="settings-updated">Последнее изменение: {relative(draft.updatedAt)}</p>}
+                <p className={`settings-updated autosave-${autoSaveState}`} role="status" aria-live="polite">
+                  {autoSaveState === 'pending' ? 'Изменения сохраняются…' : autoSaveState === 'saving' ? 'Сохраняем настройки…' : autoSaveState === 'error' ? 'Не удалось сохранить настройки автоматически' : draft.updatedAt ? `Сохранено: ${relative(draft.updatedAt)}` : 'Настройки сохраняются автоматически'}
+                </p>
             </div>}
           </section>
         </aside>

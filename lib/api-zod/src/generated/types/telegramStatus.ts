@@ -5,10 +5,12 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
+import type { TelegramUserProfile } from './telegramUserProfile';
 
 export interface TelegramStatus {
   connected: boolean;
   /** @nullable */
   botUsername: string | null;
   miniAppConfigured: boolean;
+  userProfile: TelegramUserProfile | null;
 }

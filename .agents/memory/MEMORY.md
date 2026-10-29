@@ -1,1 +1,1 @@
-- [Crypto market scope](crypto-market-scope.md) — Binance USDT-M only; Telegram delivery is independent of the app; production uses a Reserved VM for background monitoring.
+- [Crypto alert product scope](crypto-market-scope.md) — Binance USDT-M, Telegram controls, per-user saved settings, and a privacy-preserving visitor counter.

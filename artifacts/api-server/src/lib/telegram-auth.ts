@@ -3,14 +3,35 @@ import type { Request, Response } from "express";
 
 interface TelegramWebAppUser {
   id: number;
+  first_name?: unknown;
+  last_name?: unknown;
+  username?: unknown;
+  photo_url?: unknown;
 }
 
-export function getTelegramUserId(req: Request, res: Response): string | null {
+export interface TelegramUserProfile {
+  firstName: string;
+  lastName: string | null;
+  username: string | null;
+  photoUrl: string | null;
+}
+
+export interface TelegramIdentity {
+  userId: string;
+  profile: TelegramUserProfile | null;
+}
+
+export function getTelegramIdentity(
+  req: Request,
+  res: Response,
+): TelegramIdentity | null {
   const authorization = req.get("authorization");
   const initData = authorization?.match(/^Bearer\s+(.+)$/i)?.[1];
 
   if (!initData) {
-    if (process.env.NODE_ENV !== "production") return "demo";
+    if (process.env.NODE_ENV !== "production") {
+      return { userId: "demo", profile: null };
+    }
     res.status(401).json({ error: "Откройте приложение через Telegram." });
     return null;
   }
@@ -65,13 +86,39 @@ export function getTelegramUserId(req: Request, res: Response): string | null {
     }
 
     const user = JSON.parse(userValue) as TelegramWebAppUser;
-    if (!Number.isSafeInteger(user.id) || user.id <= 0) {
+    if (
+      !Number.isSafeInteger(user.id) ||
+      user.id <= 0 ||
+      typeof user.first_name !== "string" ||
+      !user.first_name.trim()
+    ) {
       res.status(401).json({ error: "Не удалось определить пользователя Telegram." });
       return null;
     }
-    return String(user.id);
+
+    const profile: TelegramUserProfile = {
+      firstName: user.first_name.trim(),
+      lastName:
+        typeof user.last_name === "string" && user.last_name.trim()
+          ? user.last_name.trim()
+          : null,
+      username:
+        typeof user.username === "string" && user.username.trim()
+          ? user.username.trim()
+          : null,
+      photoUrl:
+        typeof user.photo_url === "string" &&
+        user.photo_url.startsWith("https://")
+          ? user.photo_url
+          : null,
+    };
+    return { userId: String(user.id), profile };
   } catch {
     res.status(401).json({ error: "Не удалось проверить данные Telegram." });
     return null;
   }
+}
+
+export function getTelegramUserId(req: Request, res: Response): string | null {
+  return getTelegramIdentity(req, res)?.userId ?? null;
 }

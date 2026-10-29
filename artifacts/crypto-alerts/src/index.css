@@ -282,9 +282,26 @@ button, input, select { font: inherit; }
 .brand-name { font-size:15px; line-height:1.15;font-weight:800;letter-spacing:-.045em; color:#e8edf0; }
 .brand-name span { color:#91a1a7; font-weight:600; }
 .brand small { font:9px var(--app-font-mono); color:#6e7c87; letter-spacing:.13em; display:block; margin-top:3px; }
-.topbar-right { display:flex;align-items:center;gap:20px; }
+.topbar-right { display:flex;align-items:center;gap:12px; }
 .connection-pill { display:flex;align-items:center;gap:8px;border:1px solid #303b45;border-radius:20px;padding:7px 11px;color:#aab5bd;font-size:11px;font-weight:700; }
 .connection-pill.online { color:#a4dbbf;border-color:#335647;background:rgba(85,155,118,.08); }
+.connection-label { white-space:nowrap; }
+.unique-ip-counter {
+  display:flex;min-width:72px;height:38px;align-items:center;justify-content:center;gap:8px;
+  padding:0 12px;border:1px solid rgba(104,160,72,.65);border-radius:13px;
+  color:#adf35a;background:rgba(48,76,43,.28);font:600 15px var(--app-font-mono);
+}
+.unique-ip-counter svg { flex:none; }
+.telegram-user-badge { display:flex;min-width:0;max-width:205px;align-items:center;gap:9px;color:#e5f1e9; }
+.telegram-user-copy { display:flex;min-width:0;flex-direction:column;text-align:right; }
+.telegram-user-copy strong { max-width:148px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px;font-weight:700; }
+.telegram-user-copy small { max-width:148px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#82978a;font:9px var(--app-font-mono); }
+.telegram-user-avatar {
+  display:grid;flex:none;width:38px;height:38px;place-items:center;overflow:hidden;
+  border:1.5px solid #8ed64d;border-radius:50%;color:#75efa3;background:rgba(21,71,43,.6);
+  box-shadow:0 0 14px rgba(74,221,123,.14);
+}
+.telegram-user-avatar img { display:block;width:100%;height:100%;object-fit:cover; }
 .status-dot,.live-dot { width:6px;height:6px;border-radius:50%;background:#64c598;display:inline-block;box-shadow:0 0 0 3px rgba(100,197,152,.12); }
 .offline .status-dot { background:#e2a26c;box-shadow:0 0 0 3px rgba(226,162,108,.12); }
 .api-health { color:#6f7c88;font:10px var(--app-font-mono);display:flex;align-items:center;gap:7px; }
@@ -447,6 +464,8 @@ button, input, select { font: inherit; }
 .save-error { color:#e38a80; }
 .save-success { color:#8dccaa; }
 .settings-updated { color:#66747f;font:9px var(--app-font-mono);margin:12px 0 0;text-align:center; }
+.settings-updated.autosave-pending,.settings-updated.autosave-saving { color:#88cda1; }
+.settings-updated.autosave-error { color:#e77d91; }
 .telegram-card { padding:20px;border:1px solid #344c42;border-radius:14px;background:linear-gradient(142deg,rgba(37,59,48,.93),rgba(28,37,40,.93));position:relative;overflow:hidden; }
 .telegram-card:after { content:"";width:150px;height:150px;border:1px solid rgba(142,203,163,.09);border-radius:50%;position:absolute;right:-86px;top:-54px;box-shadow:0 0 0 17px rgba(142,203,163,.025),0 0 0 35px rgba(142,203,163,.018);pointer-events:none; }
 .telegram-top { display:flex;align-items:center;justify-content:space-between;position:relative;z-index:1; }
@@ -508,9 +527,17 @@ button, input, select { font: inherit; }
   .cap-heading-full { display:none; }
   .cap-heading-short { display:inline; }
   .topbar { height:60px;padding:0 16px; }
-  .topbar-right { gap:9px; }
+  .topbar-right { gap:6px; }
   .api-health { display:none; }
-  .connection-pill { padding:6px 9px;font-size:9px; }
+  .connection-pill { width:22px;height:22px;justify-content:center;gap:0;padding:0;font-size:9px; }
+  .connection-label { display:none; }
+  .unique-ip-counter { min-width:55px;height:30px;gap:5px;padding:0 8px;font-size:11px; }
+  .unique-ip-counter svg { width:14px;height:14px; }
+  .telegram-user-badge { max-width:98px;gap:5px; }
+  .telegram-user-copy { max-width:60px; }
+  .telegram-user-copy strong { display:none; }
+  .telegram-user-copy small { max-width:60px;font-size:8px; }
+  .telegram-user-avatar { width:30px;height:30px; }
   .brand-mark { width:32px;height:32px; }
   .brand-name { font-size:14px; }
   .main-wrap { padding:23px 14px 20px; }

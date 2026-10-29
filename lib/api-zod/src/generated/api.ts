@@ -174,6 +174,7 @@ export const getAlertSettingsResponseChangeThresholdsByPeriod1wToPctMax = 100;
 export const GetAlertSettingsResponse = zod.object({
   "rankLimit": zod.union([zod.literal(100),zod.literal(200),zod.literal(300),zod.literal(400),zod.literal(500),zod.literal(1000),zod.literal(2000)]),
   "changePeriod": zod.enum(['15m', '1h', '4h', '1d', '1w']),
+  "changeSortMode": zod.enum(['marketCap', 'gainToLoss', 'lossToGain']),
   "changeThresholdFromPct": zod.number().min(getAlertSettingsResponseChangeThresholdFromPctMin).max(getAlertSettingsResponseChangeThresholdFromPctMax),
   "changeThresholdToPct": zod.number().min(getAlertSettingsResponseChangeThresholdToPctMin).max(getAlertSettingsResponseChangeThresholdToPctMax),
   "changeThresholdsByPeriod": zod.object({
@@ -249,6 +250,7 @@ export const updateAlertSettingsBodyChangeThresholdsByPeriod1wToPctMax = 100;
 export const UpdateAlertSettingsBody = zod.object({
   "rankLimit": zod.union([zod.literal(100),zod.literal(200),zod.literal(300),zod.literal(400),zod.literal(500),zod.literal(1000),zod.literal(2000)]),
   "changePeriod": zod.enum(['15m', '1h', '4h', '1d', '1w']),
+  "changeSortMode": zod.enum(['marketCap', 'gainToLoss', 'lossToGain']),
   "changeThresholdFromPct": zod.number().min(updateAlertSettingsBodyChangeThresholdFromPctMin).max(updateAlertSettingsBodyChangeThresholdFromPctMax),
   "changeThresholdToPct": zod.number().min(updateAlertSettingsBodyChangeThresholdToPctMin).max(updateAlertSettingsBodyChangeThresholdToPctMax),
   "changeThresholdsByPeriod": zod.object({
@@ -319,6 +321,7 @@ export const updateAlertSettingsResponseChangeThresholdsByPeriod1wToPctMax = 100
 export const UpdateAlertSettingsResponse = zod.object({
   "rankLimit": zod.union([zod.literal(100),zod.literal(200),zod.literal(300),zod.literal(400),zod.literal(500),zod.literal(1000),zod.literal(2000)]),
   "changePeriod": zod.enum(['15m', '1h', '4h', '1d', '1w']),
+  "changeSortMode": zod.enum(['marketCap', 'gainToLoss', 'lossToGain']),
   "changeThresholdFromPct": zod.number().min(updateAlertSettingsResponseChangeThresholdFromPctMin).max(updateAlertSettingsResponseChangeThresholdFromPctMax),
   "changeThresholdToPct": zod.number().min(updateAlertSettingsResponseChangeThresholdToPctMin).max(updateAlertSettingsResponseChangeThresholdToPctMax),
   "changeThresholdsByPeriod": zod.object({
@@ -356,7 +359,37 @@ export const UpdateAlertSettingsResponse = zod.object({
 export const GetTelegramStatusResponse = zod.object({
   "connected": zod.boolean(),
   "botUsername": zod.string().nullable(),
-  "miniAppConfigured": zod.boolean()
+  "miniAppConfigured": zod.boolean(),
+  "userProfile": zod.union([zod.object({
+  "firstName": zod.string(),
+  "lastName": zod.string().nullable(),
+  "username": zod.string().nullable(),
+  "photoUrl": zod.string().url().nullable()
+}),zod.null()])
+})
+
+
+/**
+ * @summary Get the lifetime unique IP count
+ */
+export const getUniqueIpCountResponseUniqueIpCountMin = 0;
+
+
+
+export const GetUniqueIpCountResponse = zod.object({
+  "uniqueIpCount": zod.number().int().min(getUniqueIpCountResponseUniqueIpCountMin)
+})
+
+
+/**
+ * @summary Record the current visitor if their IP is new
+ */
+export const trackUniqueVisitorResponseUniqueIpCountMin = 0;
+
+
+
+export const TrackUniqueVisitorResponse = zod.object({
+  "uniqueIpCount": zod.number().int().min(trackUniqueVisitorResponseUniqueIpCountMin)
 })
 
 

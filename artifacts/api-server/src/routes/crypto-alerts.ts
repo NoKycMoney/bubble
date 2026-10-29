@@ -29,7 +29,7 @@ import {
   getMarketCoins,
   MarketHistoryUnavailableError,
 } from "../lib/market-data";
-import { getTelegramUserId } from "../lib/telegram-auth";
+import { getTelegramIdentity, getTelegramUserId } from "../lib/telegram-auth";
 import { getMiniAppUrl, getTelegramUsername } from "../lib/telegram";
 import { scanPriceMovesNow } from "../lib/crypto-monitor";
 
@@ -70,9 +70,20 @@ function normalizeAlertSettings(settings: DbAlertSettings) {
     settings.changeThresholdToPct,
   );
   const activeThreshold = changeThresholdsByPeriod[changePeriod];
+  const hasCustomPriceFilter = changePeriod !== "1d"
+    || activeThreshold.fromPct !== 10
+    || activeThreshold.toPct !== 100;
+  const changeSortMode = settings.changeSortMode === "gainToLoss"
+    || settings.changeSortMode === "lossToGain"
+    || settings.changeSortMode === "marketCap"
+    ? settings.changeSortMode
+    : hasCustomPriceFilter
+      ? "gainToLoss"
+      : "marketCap";
   return {
     ...settings,
     changePeriod,
+    changeSortMode,
     changeThresholdsByPeriod,
     changeThresholdFromPct: activeThreshold.fromPct,
     changeThresholdToPct: activeThreshold.toPct,
@@ -219,9 +230,11 @@ router.put("/settings", async (req, res): Promise<void> => {
     return;
   }
 
+  const previousSettings = await ensureSettings(userId);
   const selectedThreshold = changeThresholdsByPeriod[input.data.changePeriod];
   const settingsInput = {
     ...input.data,
+    changeSortMode: input.data.changeSortMode,
     changeThresholdFromPct: selectedThreshold.fromPct,
     changeThresholdToPct: selectedThreshold.toPct,
     changeThresholdsByPeriod,
@@ -236,7 +249,19 @@ router.put("/settings", async (req, res): Promise<void> => {
     })
     .returning();
 
-  if (settings.telegramAlertsEnabled && settings.watchPrice) {
+  const alertRulesChanged = !previousSettings
+    || previousSettings.rankLimit !== settings.rankLimit
+    || previousSettings.changePeriod !== settings.changePeriod
+    || previousSettings.watchPrice !== settings.watchPrice
+    || previousSettings.telegramAlertsEnabled !== settings.telegramAlertsEnabled
+    || previousSettings.telegramDirection !== settings.telegramDirection
+    || JSON.stringify(normalizeThresholdsByPeriod(
+      previousSettings.changeThresholdsByPeriod,
+      previousSettings.changePeriod as ChangePeriod,
+      previousSettings.changeThresholdFromPct,
+      previousSettings.changeThresholdToPct,
+    )) !== JSON.stringify(changeThresholdsByPeriod);
+  if (settings.telegramAlertsEnabled && settings.watchPrice && alertRulesChanged) {
     void scanPriceMovesNow(userId);
   }
 
@@ -310,18 +335,19 @@ router.get("/alerts/dashboard", async (req, res): Promise<void> => {
 });
 
 router.get("/telegram/status", async (req, res): Promise<void> => {
-  const userId = getTelegramUserId(req, res);
-  if (!userId) return;
+  const identity = getTelegramIdentity(req, res);
+  if (!identity) return;
   const [chat] = await db
     .select({ telegramUserId: telegramChatsTable.telegramUserId })
     .from(telegramChatsTable)
-    .where(eq(telegramChatsTable.telegramUserId, userId))
+    .where(eq(telegramChatsTable.telegramUserId, identity.userId))
     .limit(1);
   res.json(
     GetTelegramStatusResponse.parse({
       connected: Boolean(chat),
       botUsername: getTelegramUsername(),
       miniAppConfigured: Boolean(getMiniAppUrl()),
+      userProfile: identity.profile,
     }),
   );
 });

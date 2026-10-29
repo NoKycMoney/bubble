@@ -12,6 +12,7 @@ export const alertSettingsTable = pgTable("crypto_alert_settings", {
   telegramUserId: text("telegram_user_id").primaryKey(),
   rankLimit: integer("rank_limit").notNull().default(100),
   changePeriod: text("change_period").notNull().default("1d"),
+  changeSortMode: text("change_sort_mode"),
   changeThresholdFromPct: real("change_threshold_pct").notNull().default(10),
   changeThresholdToPct: real("change_threshold_to_pct").notNull().default(100),
   changeThresholdsByPeriod: jsonb("change_thresholds_by_period").$type<PriceChangeThresholdsByPeriod>(),

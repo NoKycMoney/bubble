@@ -205,6 +205,15 @@ export const AlertSettingsChangePeriod = {
   '1w': '1w',
 } as const;
 
+export type AlertSettingsChangeSortMode = typeof AlertSettingsChangeSortMode[keyof typeof AlertSettingsChangeSortMode];
+
+
+export const AlertSettingsChangeSortMode = {
+  marketCap: 'marketCap',
+  gainToLoss: 'gainToLoss',
+  lossToGain: 'lossToGain',
+} as const;
+
 export type AlertSettingsTelegramDirection = typeof AlertSettingsTelegramDirection[keyof typeof AlertSettingsTelegramDirection];
 
 
@@ -217,6 +226,7 @@ export const AlertSettingsTelegramDirection = {
 export interface AlertSettings {
   rankLimit: AlertSettingsRankLimit;
   changePeriod: AlertSettingsChangePeriod;
+  changeSortMode: AlertSettingsChangeSortMode;
   /**
      * @minimum 0
      * @maximum 100
@@ -258,6 +268,15 @@ export const AlertSettingsInputChangePeriod = {
   '1w': '1w',
 } as const;
 
+export type AlertSettingsInputChangeSortMode = typeof AlertSettingsInputChangeSortMode[keyof typeof AlertSettingsInputChangeSortMode];
+
+
+export const AlertSettingsInputChangeSortMode = {
+  marketCap: 'marketCap',
+  gainToLoss: 'gainToLoss',
+  lossToGain: 'lossToGain',
+} as const;
+
 export type AlertSettingsInputTelegramDirection = typeof AlertSettingsInputTelegramDirection[keyof typeof AlertSettingsInputTelegramDirection];
 
 
@@ -270,6 +289,7 @@ export const AlertSettingsInputTelegramDirection = {
 export interface AlertSettingsInput {
   rankLimit: AlertSettingsInputRankLimit;
   changePeriod: AlertSettingsInputChangePeriod;
+  changeSortMode: AlertSettingsInputChangeSortMode;
   /**
      * @minimum 0
      * @maximum 100
@@ -286,11 +306,27 @@ export interface AlertSettingsInput {
   telegramDirection: AlertSettingsInputTelegramDirection;
 }
 
+export interface TelegramUserProfile {
+  firstName: string;
+  /** @nullable */
+  lastName: string | null;
+  /** @nullable */
+  username: string | null;
+  /** @nullable */
+  photoUrl: string | null;
+}
+
 export interface TelegramStatus {
   connected: boolean;
   /** @nullable */
   botUsername: string | null;
   miniAppConfigured: boolean;
+  userProfile: TelegramUserProfile | null;
+}
+
+export interface UniqueIpCount {
+  /** @minimum 0 */
+  uniqueIpCount: number;
 }
 
 export type GetMarketCoinsParams = {

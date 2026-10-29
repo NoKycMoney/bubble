@@ -16,6 +16,8 @@ tags:
     description: Alert rules and event reports
   - name: telegram
     description: Telegram bot connection status
+  - name: visitors
+    description: Privacy-preserving unique visitor counter
 paths:
   /healthz:
     get:
@@ -182,6 +184,30 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/TelegramStatus"
+  /visitors/count:
+    get:
+      operationId: getUniqueIpCount
+      tags: [visitors]
+      summary: Get the lifetime unique IP count
+      responses:
+        "200":
+          description: Lifetime count of unique IP addresses
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UniqueIpCount"
+  /visitors/track:
+    post:
+      operationId: trackUniqueVisitor
+      tags: [visitors]
+      summary: Record the current visitor if their IP is new
+      responses:
+        "200":
+          description: Updated lifetime count of unique IP addresses
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UniqueIpCount"
 components:
   securitySchemes:
     telegramInitData:
@@ -298,10 +324,11 @@ components:
         "1w": { $ref: "#/components/schemas/PriceChangeThreshold" }
     AlertSettings:
       type: object
-      required: [rankLimit, changePeriod, changeThresholdFromPct, changeThresholdToPct, changeThresholdsByPeriod, watchPrice, telegramAlertsEnabled, telegramDirection, updatedAt]
+      required: [rankLimit, changePeriod, changeSortMode, changeThresholdFromPct, changeThresholdToPct, changeThresholdsByPeriod, watchPrice, telegramAlertsEnabled, telegramDirection, updatedAt]
       properties:
         rankLimit: { type: integer, enum: [100, 200, 300, 400, 500, 1000, 2000] }
         changePeriod: { type: string, enum: ["15m", "1h", "4h", "1d", "1w"] }
+        changeSortMode: { type: string, enum: ["marketCap", "gainToLoss", "lossToGain"] }
         changeThresholdFromPct: { type: number, minimum: 0, maximum: 100 }
         changeThresholdToPct: { type: number, minimum: 0.1, maximum: 100 }
         changeThresholdsByPeriod: { $ref: "#/components/schemas/PriceChangeThresholdsByPeriod" }
@@ -311,10 +338,11 @@ components:
         updatedAt: { type: string, format: date-time }
     AlertSettingsInput:
       type: object
-      required: [rankLimit, changePeriod, changeThresholdFromPct, changeThresholdToPct, watchPrice, telegramAlertsEnabled, telegramDirection]
+      required: [rankLimit, changePeriod, changeSortMode, changeThresholdFromPct, changeThresholdToPct, watchPrice, telegramAlertsEnabled, telegramDirection]
       properties:
         rankLimit: { type: integer, enum: [100, 200, 300, 400, 500, 1000, 2000] }
         changePeriod: { type: string, enum: ["15m", "1h", "4h", "1d", "1w"] }
+        changeSortMode: { type: string, enum: ["marketCap", "gainToLoss", "lossToGain"] }
         changeThresholdFromPct: { type: number, minimum: 0, maximum: 100 }
         changeThresholdToPct: { type: number, minimum: 0.1, maximum: 100 }
         changeThresholdsByPeriod: { $ref: "#/components/schemas/PriceChangeThresholdsByPeriod" }
@@ -323,9 +351,26 @@ components:
         telegramDirection: { type: string, enum: ["both", "growth", "fall"] }
     TelegramStatus:
       type: object
-      required: [connected, botUsername, miniAppConfigured]
+      required: [connected, botUsername, miniAppConfigured, userProfile]
       properties:
         connected: { type: boolean }
         botUsername: { type: ["string", "null"] }
         miniAppConfigured: { type: boolean }
+        userProfile:
+          oneOf:
+            - $ref: "#/components/schemas/TelegramUserProfile"
+            - type: "null"
+    TelegramUserProfile:
+      type: object
+      required: [firstName, lastName, username, photoUrl]
+      properties:
+        firstName: { type: string }
+        lastName: { type: ["string", "null"] }
+        username: { type: ["string", "null"] }
+        photoUrl: { type: ["string", "null"], format: uri }
+    UniqueIpCount:
+      type: object
+      required: [uniqueIpCount]
+      properties:
+        uniqueIpCount: { type: integer, minimum: 0 }
 

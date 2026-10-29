@@ -18,3 +18,4 @@
 //   export type Post = typeof postsTable.$inferSelect;
 
 export * from "./crypto-alerts";
+export * from "./unique-visitor-ip";
