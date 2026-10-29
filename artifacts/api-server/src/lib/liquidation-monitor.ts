@@ -32,6 +32,25 @@ type ForceOrder = {
   p?: string;
   X: string;
 };
+async function liquidationTelegramDeliveryStillEnabled(
+  telegramUserId: string,
+): Promise<boolean> {
+  const [settings] = await db
+    .select({
+      watchLiquidations: liquidationSettingsTable.watchLiquidations,
+      telegramAlertsEnabled: alertSettingsTable.telegramAlertsEnabled,
+    })
+    .from(liquidationSettingsTable)
+    .innerJoin(
+      alertSettingsTable,
+      eq(alertSettingsTable.telegramUserId, liquidationSettingsTable.telegramUserId),
+    )
+    .where(eq(liquidationSettingsTable.telegramUserId, telegramUserId))
+    .limit(1);
+
+  return Boolean(settings?.watchLiquidations && settings.telegramAlertsEnabled);
+}
+
 type ForceOrderMessage = {
   e?: string;
   E?: number;
@@ -190,6 +209,7 @@ async function sendLiquidationAlerts(event: {
       .returning({ id: cryptoAlertsTable.id });
 
     if (!created) continue;
+    if (!await liquidationTelegramDeliveryStillEnabled(recipient.telegramUserId)) continue;
     try {
       const sent = await sendTelegramText(
         recipient.chatId,

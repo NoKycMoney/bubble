@@ -26,6 +26,26 @@ function getRankBounds(rankLimit: number): { start: number; end: number } {
   return { start: 401, end: 1000 };
 }
 
+async function priceTelegramDeliveryStillEnabled(
+  telegramUserId: string,
+  changePct: number,
+): Promise<boolean> {
+  const [settings] = await db
+    .select({
+      telegramAlertsEnabled: alertSettingsTable.telegramAlertsEnabled,
+      watchPrice: alertSettingsTable.watchPrice,
+      telegramDirection: alertSettingsTable.telegramDirection,
+    })
+    .from(alertSettingsTable)
+    .where(eq(alertSettingsTable.telegramUserId, telegramUserId))
+    .limit(1);
+
+  if (!settings?.telegramAlertsEnabled || !settings.watchPrice) return false;
+  return settings.telegramDirection === "both" ||
+    (settings.telegramDirection === "growth" && changePct > 0) ||
+    (settings.telegramDirection === "fall" && changePct < 0);
+}
+
 async function saveAlert(input: {
   telegramUserId: string;
   dedupeKey: string;
@@ -78,11 +98,15 @@ async function saveAlert(input: {
       changePeriod: input.changePeriod ?? "1d",
       occurredAt: input.occurredAt,
     });
+    if (!await priceTelegramDeliveryStillEnabled(
+      input.telegramUserId,
+      input.changePct ?? 0,
+    )) return;
     sent = await sendTelegramPhoto(chat.chatId, photo);
   } catch (error) {
     logger.error(
       { err: error, symbol: input.coin.symbol },
-      "Failed to render Telegram price alert image",
+      "Failed to deliver Telegram price alert",
     );
   }
   if (sent) {
