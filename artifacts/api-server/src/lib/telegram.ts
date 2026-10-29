@@ -102,6 +102,47 @@ export async function sendTelegramText(
   return Boolean(result);
 }
 
+export async function sendTelegramPhoto(
+  chatId: string,
+  photo: Buffer,
+): Promise<boolean> {
+  const url = botApiUrl("sendPhoto");
+  if (!url) return false;
+
+  try {
+    const form = new FormData();
+    form.set("chat_id", chatId);
+    form.set(
+      "photo",
+      new Blob([Uint8Array.from(photo)], { type: "image/png" }),
+      "price-signal.png",
+    );
+    const response = await fetch(url, {
+      method: "POST",
+      body: form,
+      signal: AbortSignal.timeout(15_000),
+    });
+    const result = (await response.json()) as TelegramResponse<{ message_id: number }>;
+    if (!response.ok || !result.ok || result.result === undefined) {
+      logger.warn(
+        { method: "sendPhoto", status: response.status, description: result.description },
+        "Telegram Bot API request failed",
+      );
+      return false;
+    }
+    return true;
+  } catch (error) {
+    logger.warn(
+      {
+        method: "sendPhoto",
+        errorName: error instanceof Error ? error.name : "UnknownError",
+      },
+      "Telegram Bot API request failed",
+    );
+    return false;
+  }
+}
+
 async function acquireTelegramPollingLock() {
   while (true) {
     try {

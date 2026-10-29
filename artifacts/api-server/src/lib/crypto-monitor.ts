@@ -9,18 +9,11 @@ import {
 import type { MarketCoin, MarketHistoryPeriod } from "./market-data";
 import { getMarketCoinMovements } from "./market-data";
 import { logger } from "./logger";
-import { sendTelegramText } from "./telegram";
+import { sendTelegramPhoto } from "./telegram";
+import { renderTelegramSignalImage } from "./telegram-signal-image";
 
 let started = false;
 let scanInProgress = false;
-
-const periodLabels: Record<MarketHistoryPeriod, string> = {
-  "15m": "15 мин",
-  "1h": "1 час",
-  "4h": "4 часа",
-  "1d": "1 день",
-  "1w": "7 дней",
-};
 
 function getRankBounds(rankLimit: number): { start: number; end: number } {
   if (rankLimit >= 2000) return { start: 1, end: 1000 };
@@ -29,25 +22,6 @@ function getRankBounds(rankLimit: number): { start: number; end: number } {
   if (rankLimit <= 300) return { start: 201, end: 300 };
   if (rankLimit <= 400) return { start: 301, end: 400 };
   return { start: 401, end: 1000 };
-}
-
-function reportText(alert: {
-  symbol: string;
-  name: string;
-  rank: number | null;
-  priceUsd: number | null;
-  changePct: number | null;
-  changePeriod: MarketHistoryPeriod | null;
-}): string {
-  const rankLine = alert.rank === null ? "" : `Ранг: #${alert.rank}\n`;
-  const change = alert.changePct ?? 0;
-  const signedChange = `${change >= 0 ? "+" : ""}${change.toFixed(2)}%`;
-  const price =
-    alert.priceUsd === null
-      ? ""
-      : `Цена: $${alert.priceUsd.toLocaleString("en-US", { maximumFractionDigits: 8 })}\n`;
-  const period = periodLabels[alert.changePeriod ?? "1d"];
-  return `Движение цены\n${alert.name} (${alert.symbol}) · ${signedChange} за ${period}\n${rankLine}${price}Crypto Alerts`;
 }
 
 async function saveAlert(input: {
@@ -89,17 +63,24 @@ async function saveAlert(input: {
     .limit(1);
 
   if (!chat) return;
-  const sent = await sendTelegramText(
-    chat.chatId,
-    reportText({
+  let sent = false;
+  try {
+    const photo = await renderTelegramSignalImage({
       symbol: input.coin.symbol,
       name: input.coin.name,
       rank: input.coin.rank,
       priceUsd: input.coin.priceUsd,
-      changePct: input.changePct ?? null,
-      changePeriod: input.changePeriod ?? null,
-    }),
-  );
+      changePct: input.changePct ?? 0,
+      changePeriod: input.changePeriod ?? "1d",
+      occurredAt: input.occurredAt,
+    });
+    sent = await sendTelegramPhoto(chat.chatId, photo);
+  } catch (error) {
+    logger.error(
+      { err: error, symbol: input.coin.symbol },
+      "Failed to render Telegram price alert image",
+    );
+  }
   if (sent) {
     await db
       .update(cryptoAlertsTable)
