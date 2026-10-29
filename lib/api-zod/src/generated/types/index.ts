@@ -38,4 +38,6 @@ export * from './marketMovementSnapshotPeriod';
 export * from './marketMovementSnapshotRange';
 export * from './marketSnapshot';
 export * from './marketSnapshotRange';
+export * from './priceChangeThreshold';
+export * from './priceChangeThresholdsByPeriod';
 export * from './telegramStatus';

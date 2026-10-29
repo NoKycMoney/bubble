@@ -139,6 +139,36 @@ export const getAlertSettingsResponseChangeThresholdFromPctMax = 100;
 export const getAlertSettingsResponseChangeThresholdToPctMin = 0.1;
 export const getAlertSettingsResponseChangeThresholdToPctMax = 100;
 
+export const getAlertSettingsResponseChangeThresholdsByPeriod15mFromPctMin = 0;
+export const getAlertSettingsResponseChangeThresholdsByPeriod15mFromPctMax = 100;
+
+export const getAlertSettingsResponseChangeThresholdsByPeriod15mToPctMin = 0.1;
+export const getAlertSettingsResponseChangeThresholdsByPeriod15mToPctMax = 100;
+
+export const getAlertSettingsResponseChangeThresholdsByPeriod1hFromPctMin = 0;
+export const getAlertSettingsResponseChangeThresholdsByPeriod1hFromPctMax = 100;
+
+export const getAlertSettingsResponseChangeThresholdsByPeriod1hToPctMin = 0.1;
+export const getAlertSettingsResponseChangeThresholdsByPeriod1hToPctMax = 100;
+
+export const getAlertSettingsResponseChangeThresholdsByPeriod4hFromPctMin = 0;
+export const getAlertSettingsResponseChangeThresholdsByPeriod4hFromPctMax = 100;
+
+export const getAlertSettingsResponseChangeThresholdsByPeriod4hToPctMin = 0.1;
+export const getAlertSettingsResponseChangeThresholdsByPeriod4hToPctMax = 100;
+
+export const getAlertSettingsResponseChangeThresholdsByPeriod1dFromPctMin = 0;
+export const getAlertSettingsResponseChangeThresholdsByPeriod1dFromPctMax = 100;
+
+export const getAlertSettingsResponseChangeThresholdsByPeriod1dToPctMin = 0.1;
+export const getAlertSettingsResponseChangeThresholdsByPeriod1dToPctMax = 100;
+
+export const getAlertSettingsResponseChangeThresholdsByPeriod1wFromPctMin = 0;
+export const getAlertSettingsResponseChangeThresholdsByPeriod1wFromPctMax = 100;
+
+export const getAlertSettingsResponseChangeThresholdsByPeriod1wToPctMin = 0.1;
+export const getAlertSettingsResponseChangeThresholdsByPeriod1wToPctMax = 100;
+
 
 
 export const GetAlertSettingsResponse = zod.object({
@@ -146,6 +176,28 @@ export const GetAlertSettingsResponse = zod.object({
   "changePeriod": zod.enum(['15m', '1h', '4h', '1d', '1w']),
   "changeThresholdFromPct": zod.number().min(getAlertSettingsResponseChangeThresholdFromPctMin).max(getAlertSettingsResponseChangeThresholdFromPctMax),
   "changeThresholdToPct": zod.number().min(getAlertSettingsResponseChangeThresholdToPctMin).max(getAlertSettingsResponseChangeThresholdToPctMax),
+  "changeThresholdsByPeriod": zod.object({
+  "15m": zod.object({
+  "fromPct": zod.number().min(getAlertSettingsResponseChangeThresholdsByPeriod15mFromPctMin).max(getAlertSettingsResponseChangeThresholdsByPeriod15mFromPctMax),
+  "toPct": zod.number().min(getAlertSettingsResponseChangeThresholdsByPeriod15mToPctMin).max(getAlertSettingsResponseChangeThresholdsByPeriod15mToPctMax)
+}),
+  "1h": zod.object({
+  "fromPct": zod.number().min(getAlertSettingsResponseChangeThresholdsByPeriod1hFromPctMin).max(getAlertSettingsResponseChangeThresholdsByPeriod1hFromPctMax),
+  "toPct": zod.number().min(getAlertSettingsResponseChangeThresholdsByPeriod1hToPctMin).max(getAlertSettingsResponseChangeThresholdsByPeriod1hToPctMax)
+}),
+  "4h": zod.object({
+  "fromPct": zod.number().min(getAlertSettingsResponseChangeThresholdsByPeriod4hFromPctMin).max(getAlertSettingsResponseChangeThresholdsByPeriod4hFromPctMax),
+  "toPct": zod.number().min(getAlertSettingsResponseChangeThresholdsByPeriod4hToPctMin).max(getAlertSettingsResponseChangeThresholdsByPeriod4hToPctMax)
+}),
+  "1d": zod.object({
+  "fromPct": zod.number().min(getAlertSettingsResponseChangeThresholdsByPeriod1dFromPctMin).max(getAlertSettingsResponseChangeThresholdsByPeriod1dFromPctMax),
+  "toPct": zod.number().min(getAlertSettingsResponseChangeThresholdsByPeriod1dToPctMin).max(getAlertSettingsResponseChangeThresholdsByPeriod1dToPctMax)
+}),
+  "1w": zod.object({
+  "fromPct": zod.number().min(getAlertSettingsResponseChangeThresholdsByPeriod1wFromPctMin).max(getAlertSettingsResponseChangeThresholdsByPeriod1wFromPctMax),
+  "toPct": zod.number().min(getAlertSettingsResponseChangeThresholdsByPeriod1wToPctMin).max(getAlertSettingsResponseChangeThresholdsByPeriod1wToPctMax)
+})
+}),
   "watchPrice": zod.boolean(),
   "telegramAlertsEnabled": zod.boolean(),
   "telegramDirection": zod.enum(['both', 'growth', 'fall']),
@@ -162,6 +214,36 @@ export const updateAlertSettingsBodyChangeThresholdFromPctMax = 100;
 export const updateAlertSettingsBodyChangeThresholdToPctMin = 0.1;
 export const updateAlertSettingsBodyChangeThresholdToPctMax = 100;
 
+export const updateAlertSettingsBodyChangeThresholdsByPeriod15mFromPctMin = 0;
+export const updateAlertSettingsBodyChangeThresholdsByPeriod15mFromPctMax = 100;
+
+export const updateAlertSettingsBodyChangeThresholdsByPeriod15mToPctMin = 0.1;
+export const updateAlertSettingsBodyChangeThresholdsByPeriod15mToPctMax = 100;
+
+export const updateAlertSettingsBodyChangeThresholdsByPeriod1hFromPctMin = 0;
+export const updateAlertSettingsBodyChangeThresholdsByPeriod1hFromPctMax = 100;
+
+export const updateAlertSettingsBodyChangeThresholdsByPeriod1hToPctMin = 0.1;
+export const updateAlertSettingsBodyChangeThresholdsByPeriod1hToPctMax = 100;
+
+export const updateAlertSettingsBodyChangeThresholdsByPeriod4hFromPctMin = 0;
+export const updateAlertSettingsBodyChangeThresholdsByPeriod4hFromPctMax = 100;
+
+export const updateAlertSettingsBodyChangeThresholdsByPeriod4hToPctMin = 0.1;
+export const updateAlertSettingsBodyChangeThresholdsByPeriod4hToPctMax = 100;
+
+export const updateAlertSettingsBodyChangeThresholdsByPeriod1dFromPctMin = 0;
+export const updateAlertSettingsBodyChangeThresholdsByPeriod1dFromPctMax = 100;
+
+export const updateAlertSettingsBodyChangeThresholdsByPeriod1dToPctMin = 0.1;
+export const updateAlertSettingsBodyChangeThresholdsByPeriod1dToPctMax = 100;
+
+export const updateAlertSettingsBodyChangeThresholdsByPeriod1wFromPctMin = 0;
+export const updateAlertSettingsBodyChangeThresholdsByPeriod1wFromPctMax = 100;
+
+export const updateAlertSettingsBodyChangeThresholdsByPeriod1wToPctMin = 0.1;
+export const updateAlertSettingsBodyChangeThresholdsByPeriod1wToPctMax = 100;
+
 
 
 export const UpdateAlertSettingsBody = zod.object({
@@ -169,6 +251,28 @@ export const UpdateAlertSettingsBody = zod.object({
   "changePeriod": zod.enum(['15m', '1h', '4h', '1d', '1w']),
   "changeThresholdFromPct": zod.number().min(updateAlertSettingsBodyChangeThresholdFromPctMin).max(updateAlertSettingsBodyChangeThresholdFromPctMax),
   "changeThresholdToPct": zod.number().min(updateAlertSettingsBodyChangeThresholdToPctMin).max(updateAlertSettingsBodyChangeThresholdToPctMax),
+  "changeThresholdsByPeriod": zod.object({
+  "15m": zod.object({
+  "fromPct": zod.number().min(updateAlertSettingsBodyChangeThresholdsByPeriod15mFromPctMin).max(updateAlertSettingsBodyChangeThresholdsByPeriod15mFromPctMax),
+  "toPct": zod.number().min(updateAlertSettingsBodyChangeThresholdsByPeriod15mToPctMin).max(updateAlertSettingsBodyChangeThresholdsByPeriod15mToPctMax)
+}),
+  "1h": zod.object({
+  "fromPct": zod.number().min(updateAlertSettingsBodyChangeThresholdsByPeriod1hFromPctMin).max(updateAlertSettingsBodyChangeThresholdsByPeriod1hFromPctMax),
+  "toPct": zod.number().min(updateAlertSettingsBodyChangeThresholdsByPeriod1hToPctMin).max(updateAlertSettingsBodyChangeThresholdsByPeriod1hToPctMax)
+}),
+  "4h": zod.object({
+  "fromPct": zod.number().min(updateAlertSettingsBodyChangeThresholdsByPeriod4hFromPctMin).max(updateAlertSettingsBodyChangeThresholdsByPeriod4hFromPctMax),
+  "toPct": zod.number().min(updateAlertSettingsBodyChangeThresholdsByPeriod4hToPctMin).max(updateAlertSettingsBodyChangeThresholdsByPeriod4hToPctMax)
+}),
+  "1d": zod.object({
+  "fromPct": zod.number().min(updateAlertSettingsBodyChangeThresholdsByPeriod1dFromPctMin).max(updateAlertSettingsBodyChangeThresholdsByPeriod1dFromPctMax),
+  "toPct": zod.number().min(updateAlertSettingsBodyChangeThresholdsByPeriod1dToPctMin).max(updateAlertSettingsBodyChangeThresholdsByPeriod1dToPctMax)
+}),
+  "1w": zod.object({
+  "fromPct": zod.number().min(updateAlertSettingsBodyChangeThresholdsByPeriod1wFromPctMin).max(updateAlertSettingsBodyChangeThresholdsByPeriod1wFromPctMax),
+  "toPct": zod.number().min(updateAlertSettingsBodyChangeThresholdsByPeriod1wToPctMin).max(updateAlertSettingsBodyChangeThresholdsByPeriod1wToPctMax)
+})
+}).optional(),
   "watchPrice": zod.boolean(),
   "telegramAlertsEnabled": zod.boolean(),
   "telegramDirection": zod.enum(['both', 'growth', 'fall'])
@@ -180,6 +284,36 @@ export const updateAlertSettingsResponseChangeThresholdFromPctMax = 100;
 export const updateAlertSettingsResponseChangeThresholdToPctMin = 0.1;
 export const updateAlertSettingsResponseChangeThresholdToPctMax = 100;
 
+export const updateAlertSettingsResponseChangeThresholdsByPeriod15mFromPctMin = 0;
+export const updateAlertSettingsResponseChangeThresholdsByPeriod15mFromPctMax = 100;
+
+export const updateAlertSettingsResponseChangeThresholdsByPeriod15mToPctMin = 0.1;
+export const updateAlertSettingsResponseChangeThresholdsByPeriod15mToPctMax = 100;
+
+export const updateAlertSettingsResponseChangeThresholdsByPeriod1hFromPctMin = 0;
+export const updateAlertSettingsResponseChangeThresholdsByPeriod1hFromPctMax = 100;
+
+export const updateAlertSettingsResponseChangeThresholdsByPeriod1hToPctMin = 0.1;
+export const updateAlertSettingsResponseChangeThresholdsByPeriod1hToPctMax = 100;
+
+export const updateAlertSettingsResponseChangeThresholdsByPeriod4hFromPctMin = 0;
+export const updateAlertSettingsResponseChangeThresholdsByPeriod4hFromPctMax = 100;
+
+export const updateAlertSettingsResponseChangeThresholdsByPeriod4hToPctMin = 0.1;
+export const updateAlertSettingsResponseChangeThresholdsByPeriod4hToPctMax = 100;
+
+export const updateAlertSettingsResponseChangeThresholdsByPeriod1dFromPctMin = 0;
+export const updateAlertSettingsResponseChangeThresholdsByPeriod1dFromPctMax = 100;
+
+export const updateAlertSettingsResponseChangeThresholdsByPeriod1dToPctMin = 0.1;
+export const updateAlertSettingsResponseChangeThresholdsByPeriod1dToPctMax = 100;
+
+export const updateAlertSettingsResponseChangeThresholdsByPeriod1wFromPctMin = 0;
+export const updateAlertSettingsResponseChangeThresholdsByPeriod1wFromPctMax = 100;
+
+export const updateAlertSettingsResponseChangeThresholdsByPeriod1wToPctMin = 0.1;
+export const updateAlertSettingsResponseChangeThresholdsByPeriod1wToPctMax = 100;
+
 
 
 export const UpdateAlertSettingsResponse = zod.object({
@@ -187,6 +321,28 @@ export const UpdateAlertSettingsResponse = zod.object({
   "changePeriod": zod.enum(['15m', '1h', '4h', '1d', '1w']),
   "changeThresholdFromPct": zod.number().min(updateAlertSettingsResponseChangeThresholdFromPctMin).max(updateAlertSettingsResponseChangeThresholdFromPctMax),
   "changeThresholdToPct": zod.number().min(updateAlertSettingsResponseChangeThresholdToPctMin).max(updateAlertSettingsResponseChangeThresholdToPctMax),
+  "changeThresholdsByPeriod": zod.object({
+  "15m": zod.object({
+  "fromPct": zod.number().min(updateAlertSettingsResponseChangeThresholdsByPeriod15mFromPctMin).max(updateAlertSettingsResponseChangeThresholdsByPeriod15mFromPctMax),
+  "toPct": zod.number().min(updateAlertSettingsResponseChangeThresholdsByPeriod15mToPctMin).max(updateAlertSettingsResponseChangeThresholdsByPeriod15mToPctMax)
+}),
+  "1h": zod.object({
+  "fromPct": zod.number().min(updateAlertSettingsResponseChangeThresholdsByPeriod1hFromPctMin).max(updateAlertSettingsResponseChangeThresholdsByPeriod1hFromPctMax),
+  "toPct": zod.number().min(updateAlertSettingsResponseChangeThresholdsByPeriod1hToPctMin).max(updateAlertSettingsResponseChangeThresholdsByPeriod1hToPctMax)
+}),
+  "4h": zod.object({
+  "fromPct": zod.number().min(updateAlertSettingsResponseChangeThresholdsByPeriod4hFromPctMin).max(updateAlertSettingsResponseChangeThresholdsByPeriod4hFromPctMax),
+  "toPct": zod.number().min(updateAlertSettingsResponseChangeThresholdsByPeriod4hToPctMin).max(updateAlertSettingsResponseChangeThresholdsByPeriod4hToPctMax)
+}),
+  "1d": zod.object({
+  "fromPct": zod.number().min(updateAlertSettingsResponseChangeThresholdsByPeriod1dFromPctMin).max(updateAlertSettingsResponseChangeThresholdsByPeriod1dFromPctMax),
+  "toPct": zod.number().min(updateAlertSettingsResponseChangeThresholdsByPeriod1dToPctMin).max(updateAlertSettingsResponseChangeThresholdsByPeriod1dToPctMax)
+}),
+  "1w": zod.object({
+  "fromPct": zod.number().min(updateAlertSettingsResponseChangeThresholdsByPeriod1wFromPctMin).max(updateAlertSettingsResponseChangeThresholdsByPeriod1wFromPctMax),
+  "toPct": zod.number().min(updateAlertSettingsResponseChangeThresholdsByPeriod1wToPctMin).max(updateAlertSettingsResponseChangeThresholdsByPeriod1wToPctMax)
+})
+}),
   "watchPrice": zod.boolean(),
   "telegramAlertsEnabled": zod.boolean(),
   "telegramDirection": zod.enum(['both', 'growth', 'fall']),

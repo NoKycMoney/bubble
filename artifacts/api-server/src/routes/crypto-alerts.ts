@@ -5,6 +5,8 @@ import {
   cryptoAlertsTable,
   db,
   telegramChatsTable,
+  type AlertSettings as DbAlertSettings,
+  type PriceChangeThresholdsByPeriod,
 } from "@workspace/db";
 import {
   GetAlertSettingsResponse,
@@ -32,6 +34,50 @@ import { getMiniAppUrl, getTelegramUsername } from "../lib/telegram";
 import { scanPriceMovesNow } from "../lib/crypto-monitor";
 
 const router: IRouter = Router();
+const CHANGE_PERIODS = ["15m", "1h", "4h", "1d", "1w"] as const;
+type ChangePeriod = (typeof CHANGE_PERIODS)[number];
+const DEFAULT_THRESHOLDS_BY_PERIOD: PriceChangeThresholdsByPeriod = {
+  "15m": { fromPct: 0, toPct: 100 },
+  "1h": { fromPct: 0, toPct: 100 },
+  "4h": { fromPct: 0, toPct: 100 },
+  "1d": { fromPct: 0, toPct: 100 },
+  "1w": { fromPct: 0, toPct: 100 },
+};
+
+function isChangePeriod(value: string): value is ChangePeriod {
+  return CHANGE_PERIODS.includes(value as ChangePeriod);
+}
+
+function normalizeThresholdsByPeriod(
+  stored: PriceChangeThresholdsByPeriod | null | undefined,
+  selectedPeriod: ChangePeriod,
+  legacyFromPct: number,
+  legacyToPct: number,
+): PriceChangeThresholdsByPeriod {
+  const thresholds = { ...DEFAULT_THRESHOLDS_BY_PERIOD, ...stored };
+  if (!stored?.[selectedPeriod]) {
+    thresholds[selectedPeriod] = { fromPct: legacyFromPct, toPct: legacyToPct };
+  }
+  return thresholds;
+}
+
+function normalizeAlertSettings(settings: DbAlertSettings) {
+  const changePeriod = isChangePeriod(settings.changePeriod) ? settings.changePeriod : "1d";
+  const changeThresholdsByPeriod = normalizeThresholdsByPeriod(
+    settings.changeThresholdsByPeriod,
+    changePeriod,
+    settings.changeThresholdFromPct,
+    settings.changeThresholdToPct,
+  );
+  const activeThreshold = changeThresholdsByPeriod[changePeriod];
+  return {
+    ...settings,
+    changePeriod,
+    changeThresholdsByPeriod,
+    changeThresholdFromPct: activeThreshold.fromPct,
+    changeThresholdToPct: activeThreshold.toPct,
+  };
+}
 
 async function ensureSettings(userId: string) {
   await db
@@ -148,7 +194,7 @@ router.get("/settings", async (req, res): Promise<void> => {
     res.status(500).json({ error: "Не удалось загрузить настройки." });
     return;
   }
-  res.json(GetAlertSettingsResponse.parse(settings));
+  res.json(GetAlertSettingsResponse.parse(normalizeAlertSettings(settings)));
 });
 
 router.put("/settings", async (req, res): Promise<void> => {
@@ -159,12 +205,28 @@ router.put("/settings", async (req, res): Promise<void> => {
     res.status(400).json({ error: input.error.message });
     return;
   }
-  if (input.data.changeThresholdFromPct > input.data.changeThresholdToPct) {
-    res.status(400).json({ error: "Значение «От» не может быть больше значения «До»." });
+  const changeThresholdsByPeriod = normalizeThresholdsByPeriod(
+    input.data.changeThresholdsByPeriod,
+    input.data.changePeriod,
+    input.data.changeThresholdFromPct,
+    input.data.changeThresholdToPct,
+  );
+  const invalidPeriod = CHANGE_PERIODS.find(period =>
+    changeThresholdsByPeriod[period].fromPct > changeThresholdsByPeriod[period].toPct,
+  );
+  if (invalidPeriod) {
+    res.status(400).json({ error: `Для периода ${invalidPeriod} значение «От» не может быть больше значения «До».` });
     return;
   }
 
-  const settingsInput = { ...input.data, watchLiquidations: false };
+  const selectedThreshold = changeThresholdsByPeriod[input.data.changePeriod];
+  const settingsInput = {
+    ...input.data,
+    changeThresholdFromPct: selectedThreshold.fromPct,
+    changeThresholdToPct: selectedThreshold.toPct,
+    changeThresholdsByPeriod,
+    watchLiquidations: false,
+  };
   const [settings] = await db
     .insert(alertSettingsTable)
     .values({ telegramUserId: userId, ...settingsInput })
@@ -178,7 +240,7 @@ router.put("/settings", async (req, res): Promise<void> => {
     void scanPriceMovesNow(userId);
   }
 
-  res.json(UpdateAlertSettingsResponse.parse(settings));
+  res.json(UpdateAlertSettingsResponse.parse(normalizeAlertSettings(settings)));
 });
 
 router.get("/alerts", async (req, res): Promise<void> => {

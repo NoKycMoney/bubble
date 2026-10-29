@@ -1,6 +1,12 @@
-import { pgTable, text, integer, real, boolean, timestamp, uniqueIndex } from "drizzle-orm/pg-core";
+import { pgTable, text, integer, real, boolean, timestamp, uniqueIndex, jsonb } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod/v4";
+
+export type PriceChangeThreshold = { fromPct: number; toPct: number };
+export type PriceChangeThresholdsByPeriod = Record<
+  "15m" | "1h" | "4h" | "1d" | "1w",
+  PriceChangeThreshold
+>;
 
 export const alertSettingsTable = pgTable("crypto_alert_settings", {
   telegramUserId: text("telegram_user_id").primaryKey(),
@@ -8,6 +14,7 @@ export const alertSettingsTable = pgTable("crypto_alert_settings", {
   changePeriod: text("change_period").notNull().default("1d"),
   changeThresholdFromPct: real("change_threshold_pct").notNull().default(10),
   changeThresholdToPct: real("change_threshold_to_pct").notNull().default(100),
+  changeThresholdsByPeriod: jsonb("change_thresholds_by_period").$type<PriceChangeThresholdsByPeriod>(),
   minLiquidationUsd: real("min_liquidation_usd").notNull().default(1_000_000),
   watchPrice: boolean("watch_price").notNull().default(true),
   watchLiquidations: boolean("watch_liquidations").notNull().default(true),

@@ -136,14 +136,18 @@ async function scanPriceMoves(telegramUserId?: string): Promise<void> {
       const period = rule.changePeriod as MarketHistoryPeriod;
       const snapshot = snapshots.get(period);
       if (!snapshot) continue;
+      const threshold = rule.changeThresholdsByPeriod?.[period] ?? {
+        fromPct: rule.changeThresholdFromPct,
+        toPct: rule.changeThresholdToPct,
+      };
       const rankBounds = getRankBounds(rule.rankLimit);
       for (const coin of snapshot.coins) {
         if (
           coin.rank < rankBounds.start ||
           coin.rank > rankBounds.end ||
           coin.changePct === null ||
-          Math.abs(coin.changePct) < rule.changeThresholdFromPct ||
-          Math.abs(coin.changePct) > rule.changeThresholdToPct
+          Math.abs(coin.changePct) < threshold.fromPct ||
+          Math.abs(coin.changePct) > threshold.toPct
         ) {
           continue;
         }

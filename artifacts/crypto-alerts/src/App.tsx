@@ -46,6 +46,7 @@ type TablePeriod = GetMarketCoinMovementsParams['period'];
 type MovementPeriod = Exclude<TablePeriod, '1d'>;
 type ChangeSortMode = 'marketCap' | 'gainToLoss' | 'lossToGain';
 type MovementChangeMaps = Record<MovementPeriod, Map<number, number | null>>;
+type PeriodThreshold = AlertSettings['changeThresholdsByPeriod'][TablePeriod];
 const TABLE_PERIODS: { value: TablePeriod; label: string; column: string }[] = [
   { value: '15m', label: '15 мин', column: '15М' },
   { value: '1h', label: '1 час', column: '1Ч' },
@@ -53,6 +54,13 @@ const TABLE_PERIODS: { value: TablePeriod; label: string; column: string }[] = [
   { value: '1d', label: '1 день', column: '24Ч' },
   { value: '1w', label: '7 дней', column: '7Д' },
 ];
+const DEFAULT_THRESHOLDS_BY_PERIOD: AlertSettings['changeThresholdsByPeriod'] = {
+  '15m': { fromPct: 0, toPct: 100 },
+  '1h': { fromPct: 0, toPct: 100 },
+  '4h': { fromPct: 0, toPct: 100 },
+  '1d': { fromPct: 10, toPct: 100 },
+  '1w': { fromPct: 0, toPct: 100 },
+};
 function getChangeForPeriod(coin: Pick<MarketCoin, 'rank' | 'change24h'>, period: TablePeriod, changes: MovementChangeMaps) {
   return period === '1d' ? coin.change24h : changes[period].get(coin.rank);
 }
@@ -61,6 +69,7 @@ const blankSettings: AlertSettings = {
   changePeriod: '1d',
   changeThresholdFromPct: 10,
   changeThresholdToPct: 100,
+  changeThresholdsByPeriod: DEFAULT_THRESHOLDS_BY_PERIOD,
   watchPrice: true,
   telegramAlertsEnabled: false,
   telegramDirection: 'both',
@@ -182,9 +191,10 @@ function AppHome() {
       setFeedFilter(normalizedSettings.telegramDirection === 'both' ? 'all' : normalizedSettings.telegramDirection);
       setSortPeriod(normalizedSettings.changePeriod);
       if (!settingsInitialized.current) {
+        const selectedThreshold = normalizedSettings.changeThresholdsByPeriod[normalizedSettings.changePeriod];
         const hasCustomPriceFilter = normalizedSettings.changePeriod !== '1d'
-          || normalizedSettings.changeThresholdFromPct !== 10
-          || normalizedSettings.changeThresholdToPct !== 100;
+          || selectedThreshold.fromPct !== 10
+          || selectedThreshold.toPct !== 100;
         setSortMode(hasCustomPriceFilter ? 'gainToLoss' : 'marketCap');
         settingsInitialized.current = true;
       }
@@ -195,6 +205,43 @@ function AppHome() {
     setDraft(current => ({ ...current, [key]: value }));
     setSavedNotice(false);
   };
+  const selectChangePeriod = (period: TablePeriod) => {
+    setDraft(current => {
+      const threshold = current.changeThresholdsByPeriod[period];
+      return {
+        ...current,
+        changePeriod: period,
+        changeThresholdFromPct: threshold.fromPct,
+        changeThresholdToPct: threshold.toPct,
+      };
+    });
+    setSortPeriod(period);
+    setSortMode('gainToLoss');
+    setSavedNotice(false);
+  };
+  const setPeriodThresholds = (period: TablePeriod, threshold: PeriodThreshold, activateFilter = true) => {
+    setDraft(current => ({
+      ...current,
+      changeThresholdsByPeriod: {
+        ...current.changeThresholdsByPeriod,
+        [period]: threshold,
+      },
+      ...(current.changePeriod === period
+        ? {
+            changeThresholdFromPct: threshold.fromPct,
+            changeThresholdToPct: threshold.toPct,
+          }
+        : {}),
+    }));
+    setSavedNotice(false);
+    if (activateFilter) setSortMode('gainToLoss');
+  };
+  const updatePeriodThreshold = (period: TablePeriod, field: keyof PeriodThreshold, value: number) => {
+    setPeriodThresholds(period, {
+      ...draft.changeThresholdsByPeriod[period],
+      [field]: value,
+    });
+  };
   const persistSettings = (
     telegramAlertsEnabled: boolean,
     showSavedMessage: boolean,
@@ -202,12 +249,14 @@ function AppHome() {
     options: { baseSettings?: AlertSettings; preserveDraft?: boolean } = {},
   ) => {
     const settingsToSave = { ...(options.baseSettings ?? draft), ...overrides };
+    const selectedThreshold = settingsToSave.changeThresholdsByPeriod[settingsToSave.changePeriod];
     setSavedNotice(false);
     updateSettings.mutate({ data: {
       rankLimit: settingsToSave.rankLimit,
       changePeriod: settingsToSave.changePeriod,
-      changeThresholdFromPct: Number(settingsToSave.changeThresholdFromPct),
-      changeThresholdToPct: Number(settingsToSave.changeThresholdToPct),
+      changeThresholdFromPct: Number(selectedThreshold.fromPct),
+      changeThresholdToPct: Number(selectedThreshold.toPct),
+      changeThresholdsByPeriod: settingsToSave.changeThresholdsByPeriod,
       watchPrice: settingsToSave.watchPrice,
       telegramAlertsEnabled,
       telegramDirection: settingsToSave.telegramDirection,
@@ -258,15 +307,15 @@ function AppHome() {
   };
   const save = () => {
     setSortPeriod(draft.changePeriod);
+    const selectedThreshold = draft.changeThresholdsByPeriod[draft.changePeriod];
     const hasCustomPriceFilter = draft.changePeriod !== '1d'
-      || draft.changeThresholdFromPct !== 10
-      || draft.changeThresholdToPct !== 100;
+      || selectedThreshold.fromPct !== 10
+      || selectedThreshold.toPct !== 100;
     setSortMode(hasCustomPriceFilter ? 'gainToLoss' : 'marketCap');
     persistSettings(draft.telegramAlertsEnabled, true);
   };
-  const resetPriceChangeFilter = () => {
-    patch('changeThresholdFromPct', 0);
-    patch('changeThresholdToPct', 100);
+  const resetPriceChangeFilter = (period: TablePeriod = draft.changePeriod) => {
+    setPeriodThresholds(period, { fromPct: 0, toPct: 100 }, false);
   };
   const toggleTelegramAlerts = () => {
     if (!connected && !draft.telegramAlertsEnabled) return;
@@ -309,13 +358,14 @@ function AppHome() {
         : sortPeriod === '1w'
           ? movements1w
           : null;
+  const selectedTableThresholds = draft.changeThresholdsByPeriod[sortPeriod];
   const tableCoins = useMemo(() => {
     if (sortMode === 'marketCap') return visibleMarketCoins;
     return visibleMarketCoins.filter(coin => {
       const change = getChangeForPeriod(coin, sortPeriod, changesByPeriod);
       return change != null
-        && Math.abs(change) >= draft.changeThresholdFromPct
-        && Math.abs(change) <= draft.changeThresholdToPct;
+        && Math.abs(change) >= selectedTableThresholds.fromPct
+        && Math.abs(change) <= selectedTableThresholds.toPct;
     }).sort((a, b) => {
       const aChange = getChangeForPeriod(a, sortPeriod, changesByPeriod);
       const bChange = getChangeForPeriod(b, sortPeriod, changesByPeriod);
@@ -325,28 +375,36 @@ function AppHome() {
       if (!aHasChange || !bHasChange) return a.rank - b.rank;
       return (sortMode === 'gainToLoss' ? bChange - aChange : aChange - bChange) || a.rank - b.rank;
     });
-  }, [changesByPeriod, draft.changeThresholdFromPct, draft.changeThresholdToPct, sortMode, sortPeriod, visibleMarketCoins]);
+  }, [changesByPeriod, selectedTableThresholds.fromPct, selectedTableThresholds.toPct, sortMode, sortPeriod, visibleMarketCoins]);
   const priceAlerts = useMemo(() => {
     const recent = (alerts.data ?? []).filter(alert => alert.kind === 'price');
-    const matching = feedFilter === 'all'
-      ? recent
-      : recent.filter(alert => feedFilter === 'growth'
-        ? alert.changePct != null && alert.changePct > 0
-        : alert.changePct != null && alert.changePct < 0);
+    const matching = recent.filter(alert => {
+      if (alert.changePeriod !== sortPeriod || alert.changePct == null) return false;
+      const magnitude = Math.abs(alert.changePct);
+      if (magnitude < selectedTableThresholds.fromPct || magnitude > selectedTableThresholds.toPct) return false;
+      return feedFilter === 'all'
+        || (feedFilter === 'growth' && alert.changePct > 0)
+        || (feedFilter === 'fall' && alert.changePct < 0);
+    });
     if (feedFilter !== 'all') {
       matching.sort((a, b) => feedFilter === 'growth'
         ? (b.changePct ?? 0) - (a.changePct ?? 0)
         : (a.changePct ?? 0) - (b.changePct ?? 0));
     }
     return matching.slice(0, 12);
-  }, [alerts.data, feedFilter]);
+  }, [alerts.data, feedFilter, selectedTableThresholds.fromPct, selectedTableThresholds.toPct, sortPeriod]);
   const dash = dashboard.data;
   const selectedTablePeriod = TABLE_PERIODS.find(period => period.value === sortPeriod) ?? TABLE_PERIODS[0];
-  const thresholdInvalid = draft.changeThresholdFromPct < 0
-    || draft.changeThresholdFromPct > 100
-    || draft.changeThresholdToPct < 0.1
-    || draft.changeThresholdToPct > 100
-    || draft.changeThresholdFromPct > draft.changeThresholdToPct;
+  const selectedSettingsThresholds = draft.changeThresholdsByPeriod[draft.changePeriod];
+  const invalidThresholdPeriod = TABLE_PERIODS.find(({ value }) => {
+    const threshold = draft.changeThresholdsByPeriod[value];
+    return threshold.fromPct < 0
+      || threshold.fromPct > 100
+      || threshold.toPct < 0.1
+      || threshold.toPct > 100
+      || threshold.fromPct > threshold.toPct;
+  });
+  const thresholdInvalid = Boolean(invalidThresholdPeriod);
   const telegramToggleDisabled = updateSettings.isPending || !settings.data || (!draft.telegramAlertsEnabled && (!connected || thresholdInvalid));
   const nextSortMode = sortMode === 'marketCap' ? 'gainToLoss' : sortMode === 'gainToLoss' ? 'lossToGain' : 'marketCap';
   const sortActionLabel = sortMode === 'marketCap'
@@ -360,11 +418,22 @@ function AppHome() {
       coins={visibleMarketCoins}
       range={range}
       marketLoading={market.isLoading}
+      period={sortPeriod}
+      sortMode={sortMode}
+      feedFilter={feedFilter}
+      changeThresholdFromPct={selectedTableThresholds.fromPct}
+      changeThresholdToPct={selectedTableThresholds.toPct}
       onRangeChange={value => {
         const nextRange = value as RankRange;
         setRange(nextRange);
         patch('rankLimit', nextRange);
       }}
+      onPeriodChange={selectChangePeriod}
+      onSortModeChange={setSortMode}
+      onFeedFilterChange={selectFeedFilter}
+      onThresholdFromChange={value => updatePeriodThreshold(sortPeriod, 'fromPct', value)}
+      onThresholdToChange={value => updatePeriodThreshold(sortPeriod, 'toPct', value)}
+      onResetPriceFilter={() => resetPriceChangeFilter(sortPeriod)}
       onClose={() => setBubbleMode(false)}
     />}
     <header className="topbar">
@@ -395,9 +464,9 @@ function AppHome() {
             </div>
             <div className="range-bar"><div className="range-label">РАНГ АКТИВОВ</div><div className="range-options" role="group" aria-label="Диапазон ранга">{RANK_RANGES.map(value => <button key={value} type="button" className={`range-option ${range === value ? 'selected' : ''}`} onClick={() => { setRange(value); patch('rankLimit', value); }} data-testid={`button-range-${value}`}>{rankRangeOptionLabel(value)}</button>)}</div><button className={`change-sort-button${sortMode !== 'marketCap' ? ' active' : ''}`} type="button" aria-pressed={sortMode !== 'marketCap'} aria-label={sortActionLabel} title={sortActionLabel} onClick={() => setSortMode(nextSortMode)} data-testid="button-sort-changes"><TrendingUp size={14} className={sortMode === 'lossToGain' ? 'sort-icon reverse' : 'sort-icon'} /><span>Изменения</span></button></div>
             <div className="table-timeframes" role="group" aria-label="Период изменения для сортировки">
-              {TABLE_PERIODS.map(period => <button key={period.value} type="button" className={`table-timeframe${sortPeriod === period.value ? ' selected' : ''}`} aria-pressed={sortPeriod === period.value} title={period.value === '1d' ? '24 часа' : period.label} onClick={() => { setSortPeriod(period.value); patch('changePeriod', period.value); setSortMode('gainToLoss'); }} data-testid={`button-table-period-${period.value}`}>{period.label}</button>)}
+              {TABLE_PERIODS.map(period => <button key={period.value} type="button" className={`table-timeframe${sortPeriod === period.value ? ' selected' : ''}`} aria-pressed={sortPeriod === period.value} title={period.value === '1d' ? '24 часа' : period.label} onClick={() => selectChangePeriod(period.value)} data-testid={`button-table-period-${period.value}`}>{period.label}</button>)}
             </div>
-            {market.isError ? <QueryError text="Не удалось загрузить список активов." retry={() => void market.refetch()} /> : market.isLoading || (sortMode !== 'marketCap' && Boolean(activeMovementQuery?.isLoading)) ? <SkeletonRows /> : activeMovementQuery?.isError && sortMode !== 'marketCap' ? <QueryError text="Не удалось загрузить изменения за выбранный период." retry={() => void activeMovementQuery.refetch()} /> : tableCoins.length === 0 ? <EmptyState title={sortMode === 'marketCap' ? 'Активы пока не найдены' : 'Нет активов в выбранном диапазоне'} detail={sortMode === 'marketCap' ? 'Список появится после получения рыночных данных.' : `Нет изменений от ${number(draft.changeThresholdFromPct)}% до ${number(draft.changeThresholdToPct)}% за ${selectedTablePeriod.label}.`} /> :
+            {market.isError ? <QueryError text="Не удалось загрузить список активов." retry={() => void market.refetch()} /> : market.isLoading || (sortMode !== 'marketCap' && Boolean(activeMovementQuery?.isLoading)) ? <SkeletonRows /> : activeMovementQuery?.isError && sortMode !== 'marketCap' ? <QueryError text="Не удалось загрузить изменения за выбранный период." retry={() => void activeMovementQuery.refetch()} /> : tableCoins.length === 0 ? <EmptyState title={sortMode === 'marketCap' ? 'Активы пока не найдены' : 'Нет активов в выбранном диапазоне'} detail={sortMode === 'marketCap' ? 'Список появится после получения рыночных данных.' : `Нет изменений от ${number(selectedTableThresholds.fromPct)}% до ${number(selectedTableThresholds.toPct)}% за ${selectedTablePeriod.label}.`} /> :
               <div className="coin-table-wrap" role="region" aria-label={`Таблица активов. Период изменения: ${selectedTablePeriod.label}.`} tabIndex={0}><table className="coin-table"><thead><tr><th>АКТИВ</th><th>ЦЕНА</th><th>{selectedTablePeriod.column}</th><th className="cap-col"><span className="cap-heading-full">КАПИТАЛИЗАЦИЯ</span><span className="cap-heading-short">КАПИТАЛИЗ.</span></th></tr></thead><tbody>{tableCoins.map(coin => <tr key={`${coin.symbol}-${coin.rank}`} data-testid={`market-coin-${coin.symbol}-${coin.rank}`}><td><div className="asset-cell"><span className="rank mono">{coin.rank}</span><CoinMark image={coin.image} symbol={coin.symbol} /><span className="asset-title"><b>{coin.name}</b><small>{coin.symbol}</small></span></div></td><td className="mono price-cell">{currency(coin.priceUsd)}</td><td><Direction value={getChangeForPeriod(coin, sortPeriod, changesByPeriod)} /></td><td className="mono cap-cell">{coin.marketCapUsd > 0 ? currency(coin.marketCapUsd, true) : '—'}</td></tr>)}</tbody></table></div>}
             <div className="market-foot"><span><span className="live-dot" /> ДАННЫЕ РЫНКА</span><span>{market.data ? `${tableCoins.length} активов · ранг ${rankRangeLabel(range)}` : `Ранг ${rankRangeLabel(range)}`}</span></div>
           </section>
@@ -420,15 +489,15 @@ function AppHome() {
             {settings.isLoading ? <div className="settings-skeleton"><i /><i /><i /><i /></div> : <div className="settings-form">
               <div className="field-block"><div className="field-top"><label>Изменение цены</label><span className="field-context">за {TABLE_PERIODS.find(period => period.value === draft.changePeriod)?.label ?? '1 день'}</span></div>
               <div className="table-timeframes settings-timeframes" role="group" aria-label="Период порога сигнала">
-                {TABLE_PERIODS.map(period => <button key={period.value} type="button" className={`table-timeframe${draft.changePeriod === period.value ? ' selected' : ''}`} aria-pressed={draft.changePeriod === period.value} title={period.label} onClick={() => { patch('changePeriod', period.value); setSortPeriod(period.value); setSortMode('gainToLoss'); }} data-testid={`button-alert-period-${period.value}`}>{period.label}</button>)}
+                {TABLE_PERIODS.map(period => <button key={period.value} type="button" className={`table-timeframe${draft.changePeriod === period.value ? ' selected' : ''}`} aria-pressed={draft.changePeriod === period.value} title={period.label} onClick={() => selectChangePeriod(period.value)} data-testid={`button-alert-period-${period.value}`}>{period.label}</button>)}
               </div>
-              <div className="price-filter-actions"><button className="reset-price-filter" type="button" onClick={resetPriceChangeFilter} title="Сбросить только значения «От» и «До»" data-testid="button-reset-price-filter"><RotateCcw size={12} />Сброс</button></div>
+              <div className="price-filter-actions"><button className="reset-price-filter" type="button" onClick={() => resetPriceChangeFilter()} title="Сбросить только значения «От» и «До»" data-testid="button-reset-price-filter"><RotateCcw size={12} />Сброс</button></div>
               <div className="threshold-range">
-                <label className="threshold-endpoint"><span>От</span><div className="input-shell"><input aria-label="Изменение цены от" type="number" min="0" max="100" step="0.1" value={draft.changeThresholdFromPct} onChange={event => { const input = event.currentTarget; const normalized = withoutLeadingZeros(input.value); if (normalized !== input.value) input.value = normalized; patch('changeThresholdFromPct', Number(normalized) || 0); setSortMode('gainToLoss'); }} data-testid="input-price-threshold-from" /><span>%</span></div></label>
-                <label className="threshold-endpoint"><span>До</span><div className="input-shell"><input aria-label="Изменение цены до" type="number" min="0.1" max="100" step="0.1" value={draft.changeThresholdToPct} onChange={event => { const input = event.currentTarget; const normalized = withoutLeadingZeros(input.value); if (normalized !== input.value) input.value = normalized; patch('changeThresholdToPct', Number(normalized) || 0); setSortMode('gainToLoss'); }} data-testid="input-price-threshold-to" /><span>%</span></div></label>
-              </div><p className="field-help">Фильтрует таблицу и сигналы за выбранный период</p>{draft.changeThresholdFromPct > draft.changeThresholdToPct && <p className="save-error" role="alert">Значение «От» не может быть больше значения «До».</p>}</div>
+                <label className="threshold-endpoint"><span>От</span><div className="input-shell"><input aria-label="Изменение цены от" type="number" min="0" max="100" step="0.1" value={selectedSettingsThresholds.fromPct} onChange={event => { const input = event.currentTarget; const normalized = withoutLeadingZeros(input.value); if (normalized !== input.value) input.value = normalized; updatePeriodThreshold(draft.changePeriod, 'fromPct', Number(normalized) || 0); }} data-testid="input-price-threshold-from" /><span>%</span></div></label>
+                <label className="threshold-endpoint"><span>До</span><div className="input-shell"><input aria-label="Изменение цены до" type="number" min="0.1" max="100" step="0.1" value={selectedSettingsThresholds.toPct} onChange={event => { const input = event.currentTarget; const normalized = withoutLeadingZeros(input.value); if (normalized !== input.value) input.value = normalized; updatePeriodThreshold(draft.changePeriod, 'toPct', Number(normalized) || 0); }} data-testid="input-price-threshold-to" /><span>%</span></div></label>
+              </div><p className="field-help">Сохраняет отдельный диапазон для каждого периода</p>{invalidThresholdPeriod && <p className="save-error" role="alert">Проверьте диапазон процентов за период {invalidThresholdPeriod.label}.</p>}</div>
               <div className="rule-separator" />
-              <ToggleRow title="Движение цены" detail={`${rankRangeLabel(range)} · ${TABLE_PERIODS.find(period => period.value === draft.changePeriod)?.label ?? '1 день'} · ±${number(draft.changeThresholdFromPct)}–${number(draft.changeThresholdToPct)}%`} checked={draft.watchPrice} onChange={value => patch('watchPrice', value)} testId="toggle-price-watch" />
+              <ToggleRow title="Движение цены" detail={`${rankRangeLabel(range)} · ${TABLE_PERIODS.find(period => period.value === draft.changePeriod)?.label ?? '1 день'} · ±${number(selectedSettingsThresholds.fromPct)}–${number(selectedSettingsThresholds.toPct)}%`} checked={draft.watchPrice} onChange={value => patch('watchPrice', value)} testId="toggle-price-watch" />
                <button className="save-button" type="button" disabled={updateSettings.isPending || !settings.data || thresholdInvalid} onClick={save} data-testid="button-save-settings">
                  {updateSettings.isPending ? <><span className="button-loader" /> Сохраняем</> : savedNotice ? <><Check size={16} /> Сохранено</> : <>Сохранить правила <ChevronDown size={16} className="save-arrow" /></>}
                </button>

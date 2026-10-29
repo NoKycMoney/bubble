@@ -160,6 +160,27 @@ export interface AlertsDashboard {
   totalMarketCapUsd: number;
 }
 
+export interface PriceChangeThreshold {
+  /**
+     * @minimum 0
+     * @maximum 100
+     */
+  fromPct: number;
+  /**
+     * @minimum 0.1
+     * @maximum 100
+     */
+  toPct: number;
+}
+
+export interface PriceChangeThresholdsByPeriod {
+  '15m': PriceChangeThreshold;
+  '1h': PriceChangeThreshold;
+  '4h': PriceChangeThreshold;
+  '1d': PriceChangeThreshold;
+  '1w': PriceChangeThreshold;
+}
+
 export type AlertSettingsRankLimit = typeof AlertSettingsRankLimit[keyof typeof AlertSettingsRankLimit];
 
 
@@ -206,6 +227,7 @@ export interface AlertSettings {
      * @maximum 100
      */
   changeThresholdToPct: number;
+  changeThresholdsByPeriod: PriceChangeThresholdsByPeriod;
   watchPrice: boolean;
   telegramAlertsEnabled: boolean;
   telegramDirection: AlertSettingsTelegramDirection;
@@ -258,6 +280,7 @@ export interface AlertSettingsInput {
      * @maximum 100
      */
   changeThresholdToPct: number;
+  changeThresholdsByPeriod?: PriceChangeThresholdsByPeriod;
   watchPrice: boolean;
   telegramAlertsEnabled: boolean;
   telegramDirection: AlertSettingsInputTelegramDirection;

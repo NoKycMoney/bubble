@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent } from 'react';
-import { ArrowDownRight, ArrowLeft, ArrowUpRight, ChevronDown, Clock3, Move, X } from 'lucide-react';
+import { ArrowDownRight, ArrowLeft, ArrowUpRight, ChevronDown, Clock3, Move, RotateCcw, TrendingUp, X } from 'lucide-react';
 import {
   getGetMarketCoinHistoryQueryKey,
   getGetMarketCoinMovementsQueryKey,
@@ -19,7 +19,18 @@ type BubbleModeProps = {
   coins: MarketCoin[];
   range: number;
   marketLoading: boolean;
+  period: MarketCoinHistoryPeriod;
+  sortMode: 'marketCap' | 'gainToLoss' | 'lossToGain';
+  feedFilter: 'all' | 'growth' | 'fall';
+  changeThresholdFromPct: number;
+  changeThresholdToPct: number;
   onRangeChange: (range: number) => void;
+  onPeriodChange: (period: MarketCoinHistoryPeriod) => void;
+  onSortModeChange: (sortMode: 'marketCap' | 'gainToLoss' | 'lossToGain') => void;
+  onFeedFilterChange: (filter: 'all' | 'growth' | 'fall') => void;
+  onThresholdFromChange: (value: number) => void;
+  onThresholdToChange: (value: number) => void;
+  onResetPriceFilter: () => void;
   onClose: () => void;
 };
 
@@ -52,7 +63,7 @@ const PERIODS: { value: MarketCoinHistoryPeriod; label: string }[] = [
   { value: '1h', label: '1 час' },
   { value: '4h', label: '4 часа' },
   { value: '1d', label: '1 день' },
-  { value: '1w', label: '1 неделя' },
+  { value: '1w', label: '7 дней' },
 ];
 const numberFormat = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 2 });
 
@@ -68,19 +79,50 @@ function priceFormat(value: number) {
   }).format(value);
 }
 
+function withoutLeadingZeros(value: string) {
+  return value.replace(/^0+(?=\d)/, '').replace(/^0+(?=\.)/, '0');
+}
+
 function seededUnit(value: number, salt: number) {
   const raw = Math.sin((value + salt) * 12.9898) * 43758.5453;
   return raw - Math.floor(raw);
 }
 
-function BubbleMode({ coins, range, marketLoading, onRangeChange, onClose }: BubbleModeProps) {
+function BubbleLogo({ image, symbol, compact }: { image: string; symbol: string; compact: boolean }) {
+  const [imageFailed, setImageFailed] = useState(false);
+  return (
+    <span className={`market-bubble-logo-wrap${compact ? ' compact' : ''}`} aria-hidden="true">
+      {image && !imageFailed
+        ? <img className="market-bubble-logo" src={image} alt="" onError={() => setImageFailed(true)} />
+        : <span className="market-bubble-logo-fallback">{symbol.slice(0, 1)}</span>}
+    </span>
+  );
+}
+
+function BubbleMode({
+  coins,
+  range,
+  marketLoading,
+  period,
+  sortMode,
+  feedFilter,
+  changeThresholdFromPct,
+  changeThresholdToPct,
+  onRangeChange,
+  onPeriodChange,
+  onSortModeChange,
+  onFeedFilterChange,
+  onThresholdFromChange,
+  onThresholdToChange,
+  onResetPriceFilter,
+  onClose,
+}: BubbleModeProps) {
   const rankBounds = getRankRangeBounds(range);
   const rankedCoins = useMemo(
     () => [...coins].filter(coin => coin.rank >= rankBounds.start && coin.rank <= rankBounds.end).sort((a, b) => a.rank - b.rank),
     [coins, rankBounds.end, rankBounds.start],
   );
   const [selected, setSelected] = useState<MarketCoin | null>(null);
-  const [period, setPeriod] = useState<MarketCoinHistoryPeriod>('1d');
   const [rangeMenuOpen, setRangeMenuOpen] = useState(false);
   const [positions, setPositions] = useState<Record<number, BubblePosition>>({});
   const [fieldSize, setFieldSize] = useState({ width: 0, height: 0 });
@@ -104,12 +146,32 @@ function BubbleMode({ coins, range, marketLoading, onRangeChange, onClose }: Bub
       refetchInterval: 90_000,
     },
   });
-  const visibleCoins: MarketMovementCoin[] = useMemo(
-    () => period === '1d'
+  const visibleCoins: MarketMovementCoin[] = useMemo(() => {
+    const periodCoins = period === '1d'
       ? rankedCoins.map(coin => ({ ...coin, changePct: coin.change24h }))
-      : (movementQuery.data?.coins ?? []).filter(coin => coin.rank >= rankBounds.start && coin.rank <= rankBounds.end),
-    [movementQuery.data?.coins, period, rankBounds.end, rankBounds.start, rankedCoins],
-  );
+      : (movementQuery.data?.coins ?? []).filter(coin => coin.rank >= rankBounds.start && coin.rank <= rankBounds.end);
+    return periodCoins.filter(coin => {
+      const change = coin.changePct;
+      if (feedFilter === 'growth' && (change == null || change <= 0)) return false;
+      if (feedFilter === 'fall' && (change == null || change >= 0)) return false;
+      if (sortMode !== 'marketCap') {
+        if (change == null) return false;
+        const magnitude = Math.abs(change);
+        if (magnitude < changeThresholdFromPct || magnitude > changeThresholdToPct) return false;
+      }
+      return true;
+    });
+  }, [
+    changeThresholdFromPct,
+    changeThresholdToPct,
+    feedFilter,
+    movementQuery.data?.coins,
+    period,
+    rankBounds.end,
+    rankBounds.start,
+    rankedCoins,
+    sortMode,
+  ]);
   const movementLoading = period === '1d' ? marketLoading : movementQuery.isLoading;
   const movementHasError = period !== '1d' && movementQuery.isError;
 
@@ -124,7 +186,7 @@ function BubbleMode({ coins, range, marketLoading, onRangeChange, onClose }: Bub
     const cellHeight = height / rows;
     const cellSize = Math.min(cellWidth, cellHeight);
     const maximumDiameter = Math.max(7, Math.min(cellSize * 1.45, Math.min(width, height) * 0.32));
-    const minimumDiameter = Math.max(6, maximumDiameter * 0.42);
+    const minimumDiameter = Math.max(12, maximumDiameter * 0.42);
     const maximumChange = Math.max(
       ...visibleCoins.map(coin => Math.abs(coin.changePct ?? 0)),
       0,
@@ -174,6 +236,13 @@ function BubbleMode({ coins, range, marketLoading, onRangeChange, onClose }: Bub
     () => new Map(bubbleLayouts.map(layout => [layout.coin.rank, layout])),
     [bubbleLayouts],
   );
+  const bubbleLayersByRank = useMemo(() => {
+    const strongestLast = [...bubbleLayouts].sort((a, b) =>
+      Math.abs(a.coin.changePct ?? 0) - Math.abs(b.coin.changePct ?? 0)
+      || b.coin.rank - a.coin.rank,
+    );
+    return new Map(strongestLast.map((layout, index) => [layout.coin.rank, index + 1]));
+  }, [bubbleLayouts]);
 
   const historyParams: GetMarketCoinHistoryParams = {
     rank: selected?.rank ?? 1,
@@ -473,6 +542,16 @@ function BubbleMode({ coins, range, marketLoading, onRangeChange, onClose }: Bub
     : undefined;
   const unsupported = errorStatus === 404;
   const movementPeriodLabel = PERIODS.find(item => item.value === period)?.label ?? 'выбранный период';
+  const nextSortMode = sortMode === 'marketCap'
+    ? 'gainToLoss'
+    : sortMode === 'gainToLoss'
+      ? 'lossToGain'
+      : 'marketCap';
+  const sortActionLabel = sortMode === 'marketCap'
+    ? 'Сначала рост, затем падение'
+    : sortMode === 'gainToLoss'
+      ? 'Сначала падение, затем рост'
+      : 'Вернуться к сортировке по капитализации';
 
   return (
     <section className="bubble-mode" aria-label="Режим карты рынка" role="dialog" aria-modal="true">
@@ -528,6 +607,23 @@ function BubbleMode({ coins, range, marketLoading, onRangeChange, onClose }: Bub
 
       {!selected ? (
         <>
+          <div className="bubble-filter-toolbar" aria-label="Фильтры рынка">
+            <div className="bubble-filter-primary">
+              <div className="bubble-direction-controls" role="group" aria-label="Направление изменения">
+                <button className={`bubble-direction-button all${feedFilter === 'all' ? ' active' : ''}`} type="button" aria-pressed={feedFilter === 'all'} onClick={() => onFeedFilterChange('all')}>Все</button>
+                <button className={`bubble-direction-button growth${feedFilter === 'growth' ? ' active' : ''}`} type="button" aria-pressed={feedFilter === 'growth'} onClick={() => onFeedFilterChange('growth')}><ArrowUpRight size={13} />Рост</button>
+                <button className={`bubble-direction-button fall${feedFilter === 'fall' ? ' active' : ''}`} type="button" aria-pressed={feedFilter === 'fall'} onClick={() => onFeedFilterChange('fall')}><ArrowDownRight size={13} />Падение</button>
+              </div>
+              <button className={`bubble-change-sort${sortMode !== 'marketCap' ? ' active' : ''}`} type="button" aria-pressed={sortMode !== 'marketCap'} aria-label={sortActionLabel} title={sortActionLabel} onClick={() => onSortModeChange(nextSortMode)}>
+                <TrendingUp size={14} className={sortMode === 'lossToGain' ? 'is-reversed' : ''} /><span>Изменения</span>
+              </button>
+            </div>
+            <div className="bubble-threshold-row">
+              <label className="bubble-threshold-field"><span>От</span><div><input aria-label="Изменение цены от" type="number" min="0" max="100" step="0.1" value={changeThresholdFromPct} onChange={event => onThresholdFromChange(Number(withoutLeadingZeros(event.currentTarget.value)) || 0)} /><b>%</b></div></label>
+              <label className="bubble-threshold-field"><span>До</span><div><input aria-label="Изменение цены до" type="number" min="0.1" max="100" step="0.1" value={changeThresholdToPct} onChange={event => onThresholdToChange(Number(withoutLeadingZeros(event.currentTarget.value)) || 0)} /><b>%</b></div></label>
+              <button className="bubble-filter-reset" type="button" title="Сбросить только значения «От» и «До»" onClick={onResetPriceFilter}><RotateCcw size={13} /><span>Сброс</span></button>
+            </div>
+          </div>
           <div className="bubble-map-meta">
             <div><span className="bubble-live-dot" /> РАНГ {rankRangeLabel(range)}<span className="bubble-meta-divider" />{visibleCoins.length} АКТИВОВ</div>
             <p><Move size={13} /> Перетаскивайте монеты · нажмите для графика</p>
@@ -586,7 +682,12 @@ function BubbleMode({ coins, range, marketLoading, onRangeChange, onClose }: Bub
                       key={`${coin.symbol}-${coin.rank}`}
                       className={`bubble-anchor${draggingRank === coin.rank ? ' is-dragging' : ''}`}
                       data-rank={coin.rank}
-                      style={motionStyle}
+                      style={{
+                        ...motionStyle,
+                        zIndex: draggingRank === coin.rank
+                          ? bubbleLayouts.length + 10
+                          : bubbleLayersByRank.get(coin.rank) ?? 1,
+                      }}
                     >
                       <button
                         type="button"
@@ -603,7 +704,7 @@ function BubbleMode({ coins, range, marketLoading, onRangeChange, onClose }: Bub
                         title={`${coin.name} · ${label} · ${movementPeriodLabel}`}
                       >
                         <span className="market-bubble-glint" />
-                        {!dot && coin.image && <img className="market-bubble-logo" src={coin.image} alt="" onError={event => { event.currentTarget.style.display = 'none'; }} />}
+                        <BubbleLogo image={coin.image} symbol={coin.symbol} compact={compact || dot} />
                         {!dot && <strong>{coin.symbol}</strong>}
                         {!compact && <span className="market-bubble-change">{label}</span>}
                       </button>
@@ -625,7 +726,7 @@ function BubbleMode({ coins, range, marketLoading, onRangeChange, onClose }: Bub
                 type="button"
                 className={period === item.value ? 'selected' : ''}
                 aria-pressed={period === item.value}
-                onClick={() => setPeriod(item.value)}
+                onClick={() => onPeriodChange(item.value)}
               >
                 {item.label}
               </button>
@@ -636,7 +737,7 @@ function BubbleMode({ coins, range, marketLoading, onRangeChange, onClose }: Bub
         <div className="bubble-chart-view">
           <div className="bubble-chart-heading">
             <div className="bubble-chart-coin">
-              {selected.image ? <img src={selected.image} alt="" onError={event => { event.currentTarget.style.visibility = 'hidden'; }} /> : <span>{selected.symbol.slice(0, 1)}</span>}
+              <BubbleLogo image={selected.image} symbol={selected.symbol} compact={false} />
               <div><strong>{selected.name}</strong><small>РАНГ #{selected.rank} · {selected.symbol}</small></div>
             </div>
               <div className="bubble-current-price"><strong>{priceFormat(selected.priceUsd)}</strong><span className={selected.change24h >= 0 ? 'is-up-text' : 'is-down-text'}>{selected.change24h >= 0 ? <ArrowUpRight size={13} /> : <ArrowDownRight size={13} />}{signedPercent(selected.change24h)} <small>24Ч</small></span></div>
@@ -660,7 +761,7 @@ function BubbleMode({ coins, range, marketLoading, onRangeChange, onClose }: Bub
             {history.data?.points.length ? <p className="bubble-chart-source"><Clock3 size={12} /> {history.data.exchange} · {history.data.quoteAsset} · данные свечей</p> : null}
           </div>
           <div className="bubble-periods" role="group" aria-label="Период графика">
-            {PERIODS.map(item => <button key={item.value} type="button" className={period === item.value ? 'selected' : ''} aria-pressed={period === item.value} onClick={() => setPeriod(item.value)}>{item.label}</button>)}
+            {PERIODS.map(item => <button key={item.value} type="button" className={period === item.value ? 'selected' : ''} aria-pressed={period === item.value} onClick={() => onPeriodChange(item.value)}>{item.label}</button>)}
           </div>
           <div className="bubble-chart-note">График построен по ценам реальных рыночных свечей. Стоимость может отличаться от агрегированной цены.</div>
         </div>
