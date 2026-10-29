@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { eq } from "drizzle-orm";
+import { and, eq, lt } from "drizzle-orm";
 import {
   alertSettingsTable,
   cryptoAlertsTable,
@@ -14,6 +14,8 @@ import { renderTelegramSignalImage } from "./telegram-signal-image";
 
 let started = false;
 let scanInProgress = false;
+let historyPruneInProgress = false;
+export const PRICE_SIGNAL_HISTORY_RETENTION_MS = 24 * 60 * 60_000;
 
 function getRankBounds(rankLimit: number): { start: number; end: number } {
   if (rankLimit >= 2000) return { start: 1, end: 1000 };
@@ -31,6 +33,7 @@ async function saveAlert(input: {
   changePct?: number;
   changePeriod?: MarketHistoryPeriod;
   sendTelegram: boolean;
+  saveHistory: boolean;
   occurredAt: Date;
 }): Promise<void> {
   const [created] = await db
@@ -49,6 +52,7 @@ async function saveAlert(input: {
       notionalUsd: null,
       direction: null,
       occurredAt: input.occurredAt,
+      historyVisible: input.saveHistory,
     })
     .onConflictDoNothing()
     .returning();
@@ -86,6 +90,21 @@ async function saveAlert(input: {
       .update(cryptoAlertsTable)
       .set({ telegramSent: true })
       .where(eq(cryptoAlertsTable.id, created.id));
+  }
+}
+
+async function pruneExpiredPriceAlerts(): Promise<void> {
+  if (historyPruneInProgress) return;
+  historyPruneInProgress = true;
+  try {
+    const cutoff = new Date(Date.now() - PRICE_SIGNAL_HISTORY_RETENTION_MS);
+    await db
+      .delete(cryptoAlertsTable)
+      .where(and(eq(cryptoAlertsTable.kind, "price"), lt(cryptoAlertsTable.occurredAt, cutoff)));
+  } catch (error) {
+    logger.warn({ err: error }, "Could not prune expired price signal history");
+  } finally {
+    historyPruneInProgress = false;
   }
 }
 
@@ -143,6 +162,7 @@ async function scanPriceMoves(telegramUserId?: string): Promise<void> {
           changePct: coin.changePct,
           changePeriod: period,
           sendTelegram: rule.telegramAlertsEnabled && matchesTelegramDirection,
+          saveHistory: rule.savePriceHistory,
           occurredAt: new Date(),
         });
       }
@@ -164,6 +184,8 @@ export async function scanPriceMovesNow(telegramUserId: string): Promise<void> {
 export function startCryptoMonitor(): void {
   if (started) return;
   started = true;
+  void pruneExpiredPriceAlerts();
+  setInterval(() => void pruneExpiredPriceAlerts(), 60 * 60_000);
   void scanPriceMoves();
   setInterval(() => void scanPriceMoves(), 30_000);
   logger.info("Crypto alert monitor started");

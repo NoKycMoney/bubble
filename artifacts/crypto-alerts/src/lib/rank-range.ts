@@ -1,4 +1,6 @@
 export const ALL_ASSETS_RANGE = 2000 as const;
+export const TOP_RANK_LIMITS = [200, 300, 400, 500] as const;
+export type TopRankLimit = typeof TOP_RANK_LIMITS[number];
 const PAGE_RANGES = [100, 200, 300, 400, 1000] as const;
 export const RANK_RANGES = [ALL_ASSETS_RANGE, ...PAGE_RANGES] as const;
 export type RankRange = typeof RANK_RANGES[number];

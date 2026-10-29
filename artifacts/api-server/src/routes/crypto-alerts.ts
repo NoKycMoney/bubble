@@ -37,7 +37,7 @@ import {
 } from "../lib/market-data";
 import { getTelegramIdentity, getTelegramUserId } from "../lib/telegram-auth";
 import { getMiniAppUrl, getTelegramUsername } from "../lib/telegram";
-import { scanPriceMovesNow } from "../lib/crypto-monitor";
+import { PRICE_SIGNAL_HISTORY_RETENTION_MS, scanPriceMovesNow } from "../lib/crypto-monitor";
 import {
   buildLiquidationQuery,
   getLiquidationStreamStatus,
@@ -310,6 +310,8 @@ router.get("/alerts", async (req, res): Promise<void> => {
       and(
         eq(cryptoAlertsTable.telegramUserId, userId),
         eq(cryptoAlertsTable.kind, "price"),
+        eq(cryptoAlertsTable.historyVisible, true),
+        gte(cryptoAlertsTable.occurredAt, new Date(Date.now() - PRICE_SIGNAL_HISTORY_RETENTION_MS)),
       ),
     )
     .orderBy(desc(cryptoAlertsTable.occurredAt))

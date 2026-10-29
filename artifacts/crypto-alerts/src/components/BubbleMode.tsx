@@ -13,13 +13,14 @@ import type {
   MarketCoinHistoryPeriod,
   MarketMovementCoin,
 } from '@workspace/api-client-react';
-import { ALL_ASSETS_RANGE, getRankRangeBounds, marketQueryRange, RANK_RANGES, rankRangeLabel } from '@/lib/rank-range';
+import { ALL_ASSETS_RANGE, getRankRangeBounds, marketQueryRange, RANK_RANGES, rankRangeLabel, TOP_RANK_LIMITS, type TopRankLimit } from '@/lib/rank-range';
 import { LocalizedTree, type AppLanguage } from '@/lib/i18n';
 
 type BubbleModeProps = {
   language: AppLanguage;
   coins: MarketCoin[];
   range: number;
+  topRankLimit: TopRankLimit | null;
   marketLoading: boolean;
   period: MarketCoinHistoryPeriod;
   sortMode: 'marketCap' | 'gainToLoss' | 'lossToGain';
@@ -27,6 +28,7 @@ type BubbleModeProps = {
   changeThresholdFromPct: number;
   changeThresholdToPct: number;
   onRangeChange: (range: number) => void;
+  onTopRankChange: (limit: TopRankLimit | null) => void;
   onPeriodChange: (period: MarketCoinHistoryPeriod) => void;
   onSortModeChange: (sortMode: 'marketCap' | 'gainToLoss' | 'lossToGain') => void;
   onFeedFilterChange: (filter: 'all' | 'growth' | 'fall') => void;
@@ -104,6 +106,7 @@ function BubbleMode({
   language,
   coins,
   range,
+  topRankLimit,
   marketLoading,
   period,
   sortMode,
@@ -111,6 +114,7 @@ function BubbleMode({
   changeThresholdFromPct,
   changeThresholdToPct,
   onRangeChange,
+  onTopRankChange,
   onPeriodChange,
   onSortModeChange,
   onFeedFilterChange,
@@ -119,7 +123,8 @@ function BubbleMode({
   onResetPriceFilter,
   onClose,
 }: BubbleModeProps) {
-  const rankBounds = getRankRangeBounds(range);
+  const rankBounds = topRankLimit === null ? getRankRangeBounds(range) : { start: 1, end: topRankLimit };
+  const rangeMenuLabel = topRankLimit === null ? rankRangeLabel(range) : `ТОП-${topRankLimit}`;
   const rankedCoins = useMemo(
     () => [...coins].filter(coin => coin.rank >= rankBounds.start && coin.rank <= rankBounds.end).sort((a, b) => a.rank - b.rank),
     [coins, rankBounds.end, rankBounds.start],
@@ -137,7 +142,7 @@ function BubbleMode({
   const suppressClickUntilRef = useRef(0);
 
   const movementParams: GetMarketCoinMovementsParams = {
-    range: marketQueryRange(range) as GetMarketCoinMovementsParams['range'],
+    range: (topRankLimit === null ? marketQueryRange(range) : 1000) as GetMarketCoinMovementsParams['range'],
     period,
   };
   const movementQuery = useGetMarketCoinMovements(movementParams, {
@@ -568,15 +573,33 @@ function BubbleMode({
             type="button"
             aria-haspopup="listbox"
             aria-expanded={rangeMenuOpen}
-            aria-label={`Выбрать диапазон рангов, сейчас ${rankRangeLabel(range)}`}
+            aria-label={`Выбрать диапазон рангов, сейчас ${rangeMenuLabel}`}
             onClick={() => setRangeMenuOpen(open => !open)}
           >
-            <span>{rankRangeLabel(range)}</span>
+            <span>{rangeMenuLabel}</span>
             <ChevronDown size={15} className={rangeMenuOpen ? 'is-open' : ''} />
           </button>
           {rangeMenuOpen && (
             <div ref={rangeMenuRef} className="bubble-range-menu" role="listbox" aria-label="Диапазон активов">
-              <div className="bubble-range-menu-heading"><span>ДИАПАЗОН</span><span>АКТИВОВ</span></div>
+              <div className="bubble-range-menu-heading"><span>НАКОПИТЕЛЬНЫЙ ТОП</span><span>АКТИВОВ</span></div>
+              {TOP_RANK_LIMITS.map(limit => (
+                <button
+                  key={`top-${limit}`}
+                  type="button"
+                  role="option"
+                  aria-selected={topRankLimit === limit}
+                  className={`bubble-range-option${topRankLimit === limit ? ' selected' : ''}`}
+                  onClick={() => {
+                    onTopRankChange(topRankLimit === limit ? null : limit);
+                    setRangeMenuOpen(false);
+                  }}
+                >
+                  <span className="bubble-range-radio" />
+                  <strong>ТОП-{limit}</strong>
+                  <span className="bubble-range-current">1–{limit}</span>
+                </button>
+              ))}
+              <div className="bubble-range-menu-heading"><span>СТРАНИЦЫ</span><span>АКТИВОВ</span></div>
               {RANK_RANGES.map(value => {
                 const bounds = getRankRangeBounds(value);
                 return (
@@ -584,9 +607,10 @@ function BubbleMode({
                   key={value}
                   type="button"
                   role="option"
-                  aria-selected={range === value}
-                  className={`bubble-range-option${range === value ? ' selected' : ''}`}
+                  aria-selected={topRankLimit === null && range === value}
+                  className={`bubble-range-option${topRankLimit === null && range === value ? ' selected' : ''}`}
                   onClick={() => {
+                    onTopRankChange(null);
                     onRangeChange(value);
                     setRangeMenuOpen(false);
                   }}
@@ -626,7 +650,7 @@ function BubbleMode({
             </div>
           </div>
           <div className="bubble-map-meta">
-            <div><span className="bubble-live-dot" /> РАНГ {rankRangeLabel(range)}<span className="bubble-meta-divider" />{visibleCoins.length} АКТИВОВ</div>
+            <div><span className="bubble-live-dot" /> РАНГ {rangeMenuLabel}<span className="bubble-meta-divider" />{visibleCoins.length} АКТИВОВ</div>
             <p><Move size={13} /> Перетаскивайте монеты · нажмите для графика</p>
           </div>
           {visibleCoins.length === 0 ? (

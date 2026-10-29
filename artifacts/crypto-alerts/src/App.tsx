@@ -5,7 +5,7 @@ import { Alert, AlertSettings } from '@workspace/api-client-react';
 import type { GetMarketCoinMovementsParams, MarketCoin } from '@workspace/api-client-react';
 import BubbleMode from '@/components/BubbleMode';
 import LiquidationDashboard from '@/components/LiquidationDashboard';
-import { getRankRangeBounds, marketQueryRange, RANK_RANGES, rankRangeLabel, rankRangeOptionLabel, type RankRange } from '@/lib/rank-range';
+import { getRankRangeBounds, marketQueryRange, RANK_RANGES, rankRangeLabel, rankRangeOptionLabel, TOP_RANK_LIMITS, type RankRange, type TopRankLimit } from '@/lib/rank-range';
 import { LocalizedTree, type AppLanguage } from '@/lib/i18n';
 import {
   getGetAlertSettingsQueryKey,
@@ -97,6 +97,7 @@ const blankSettings: AlertSettings = {
   changeThresholdToPct: 100,
   changeThresholdsByPeriod: DEFAULT_THRESHOLDS_BY_PERIOD,
   watchPrice: true,
+  savePriceHistory: true,
   telegramAlertsEnabled: false,
   telegramDirection: 'both',
   updatedAt: '',
@@ -108,6 +109,7 @@ function settingsValues(settings: AlertSettings) {
     changeSortMode: settings.changeSortMode,
     changeThresholdsByPeriod: settings.changeThresholdsByPeriod,
     watchPrice: settings.watchPrice,
+    savePriceHistory: settings.savePriceHistory,
     telegramAlertsEnabled: settings.telegramAlertsEnabled,
     telegramDirection: settings.telegramDirection,
   });
@@ -122,6 +124,7 @@ function settingsInput(settings: AlertSettings) {
     changeThresholdToPct: Number(selectedThreshold.toPct),
     changeThresholdsByPeriod: settings.changeThresholdsByPeriod,
     watchPrice: settings.watchPrice,
+    savePriceHistory: settings.savePriceHistory,
     telegramAlertsEnabled: settings.telegramAlertsEnabled,
     telegramDirection: settings.telegramDirection,
   };
@@ -202,6 +205,8 @@ function AppHome() {
   });
   const visitorTracked = useRef(false);
   const [range, setRange] = useState<RankRange>(100);
+  const [topRankLimit, setTopRankLimit] = useState<TopRankLimit | null>(null);
+  const [rankInfoOpen, setRankInfoOpen] = useState(false);
   const [draft, setDraft] = useState<AlertSettings>(blankSettings);
   const [savedNotice, setSavedNotice] = useState(false);
   const [bubbleMode, setBubbleMode] = useState(false);
@@ -237,7 +242,7 @@ function AppHome() {
       // Keep the current route if URL updates are unavailable.
     }
   }, [language]);
-  const marketRange = marketQueryRange(range);
+  const marketRange = topRankLimit === null ? marketQueryRange(range) : 1000;
   const market = useGetMarketCoins({ range: marketRange }, { query: { refetchInterval: 30_000 } });
   const movementRange = marketRange as GetMarketCoinMovementsParams['range'];
   const params15m: GetMarketCoinMovementsParams = { range: movementRange, period: '15m' };
@@ -522,9 +527,12 @@ function AppHome() {
   };
   const marketCoins = market.data?.coins ?? [];
   const rangeBounds = getRankRangeBounds(range);
+  const tableRankLabel = topRankLimit === null ? rankRangeLabel(range) : `1–${topRankLimit}`;
   const visibleMarketCoins = useMemo(
-    () => marketCoins.filter(coin => coin.rank >= rangeBounds.start && coin.rank <= rangeBounds.end),
-    [marketCoins, rangeBounds.end, rangeBounds.start],
+    () => marketCoins.filter(coin => topRankLimit === null
+      ? coin.rank >= rangeBounds.start && coin.rank <= rangeBounds.end
+      : coin.rank <= topRankLimit),
+    [marketCoins, rangeBounds.end, rangeBounds.start, topRankLimit],
   );
   const changes15mByRank = useMemo(
     () => new Map(movements15m.data?.coins.map(coin => [coin.rank, coin.changePct]) ?? []),
@@ -625,8 +633,9 @@ function AppHome() {
   return <LocalizedTree language={language}><div className="page-shell">
     {bubbleMode && <BubbleMode
       language={language}
-      coins={visibleMarketCoins}
+      coins={marketCoins}
       range={range}
+      topRankLimit={topRankLimit}
       marketLoading={market.isLoading}
       period={sortPeriod}
       sortMode={sortMode}
@@ -635,9 +644,11 @@ function AppHome() {
       changeThresholdToPct={selectedTableThresholds.toPct}
       onRangeChange={value => {
         const nextRange = value as RankRange;
+        setTopRankLimit(null);
         setRange(nextRange);
         patch('rankLimit', nextRange);
       }}
+      onTopRankChange={setTopRankLimit}
       onPeriodChange={selectChangePeriod}
       onSortModeChange={selectSortMode}
       onFeedFilterChange={selectFeedFilter}
@@ -800,16 +811,62 @@ function AppHome() {
                 </div>
               </div>
             </div>
-            <div className="range-bar"><div className="range-label">РАНГ АКТИВОВ</div><div className="range-options" role="group" aria-label="Диапазон ранга">{RANK_RANGES.map(value => <button key={value} type="button" className={`range-option ${range === value ? 'selected' : ''}`} onClick={() => { setRange(value); patch('rankLimit', value); }} data-testid={`button-range-${value}`}>{rankRangeOptionLabel(value)}</button>)}</div><button className={`change-sort-button${sortMode !== 'marketCap' ? ' active' : ''}`} type="button" aria-pressed={sortMode !== 'marketCap'} aria-label={sortActionLabel} title={sortActionLabel} onClick={() => selectSortMode(nextSortMode)} data-testid="button-sort-changes"><TrendingUp size={14} className={sortMode === 'lossToGain' ? 'sort-icon reverse' : 'sort-icon'} /><span>Изменения</span></button></div>
+            <div className="rank-info-row">
+              <button
+                className="rank-info-trigger"
+                type="button"
+                aria-label="Информация о диапазоне ранга"
+                aria-expanded={rankInfoOpen}
+                aria-controls="rank-range-info"
+                onClick={() => setRankInfoOpen(open => !open)}
+                data-testid="button-rank-info"
+              >
+                i
+              </button>
+              {rankInfoOpen && (
+                <div className="rank-info-card" id="rank-range-info" role="note" aria-label="Ранговые фильтры">
+                  <strong>Ранговые фильтры</strong>
+                  <strong>Накопительные ТОПы</strong>
+                  <p>Кнопка 100 — ранги 1–100; ТОП-200 — 1–200; ТОП-300 — 1–300; ТОП-400 — 1–400; ТОП-500 — 1–500.</p>
+                  <strong>Диапазоны ранга</strong>
+                  <p>Все — весь список; 100 — 1–100; 200 — 101–200; 300 — 201–300; 400 — 301–400; 500+ — 401 и выше. В Bubble те же фильтры.</p>
+                </div>
+              )}
+            </div>
+            <div className="top-rank-bar" role="group" aria-label="Накопительный диапазон ранга">
+              {TOP_RANK_LIMITS.map(limit => <button key={limit} type="button" className={`top-rank-option${topRankLimit === limit ? ' selected' : ''}`} aria-pressed={topRankLimit === limit} aria-label={`ТОП-${limit}`} onClick={() => setTopRankLimit(current => current === limit ? null : limit)} data-testid={`button-top-rank-${limit}`}>ТОП-{limit}</button>)}
+            </div>
+            <div className="range-bar"><div className="range-label">РАНГ АКТИВОВ</div><div className="range-options" role="group" aria-label="Диапазон ранга">{RANK_RANGES.map(value => <button key={value} type="button" className={`range-option ${topRankLimit === null && range === value ? 'selected' : ''}`} onClick={() => { setTopRankLimit(null); setRange(value); patch('rankLimit', value); }} data-testid={`button-range-${value}`}>{rankRangeOptionLabel(value)}</button>)}</div><button className={`change-sort-button${sortMode !== 'marketCap' ? ' active' : ''}`} type="button" aria-pressed={sortMode !== 'marketCap'} aria-label={sortActionLabel} title={sortActionLabel} onClick={() => selectSortMode(nextSortMode)} data-testid="button-sort-changes"><TrendingUp size={14} className={sortMode === 'lossToGain' ? 'sort-icon reverse' : 'sort-icon'} /><span>Изменения</span></button></div>
             <div className="table-timeframes" role="group" aria-label="Период изменения для сортировки">
               {TABLE_PERIODS.map(period => <button key={period.value} type="button" className={`table-timeframe${sortPeriod === period.value ? ' selected' : ''}`} aria-pressed={sortPeriod === period.value} title={period.value === '1d' ? '24 часа' : period.label} onClick={() => selectChangePeriod(period.value)} data-testid={`button-table-period-${period.value}`}>{period.label}</button>)}
             </div>
             {market.isError ? <QueryError language={language} text="Не удалось загрузить список активов." retry={() => void market.refetch()} /> : market.isLoading || (sortMode !== 'marketCap' && Boolean(activeMovementQuery?.isLoading)) ? <SkeletonRows language={language} /> : activeMovementQuery?.isError && sortMode !== 'marketCap' ? <QueryError language={language} text="Не удалось загрузить изменения за выбранный период." retry={() => void activeMovementQuery.refetch()} /> : tableCoins.length === 0 ? <EmptyState title={sortMode === 'marketCap' ? 'Активы пока не найдены' : 'Нет активов в выбранном диапазоне'} detail={sortMode === 'marketCap' ? 'Список появится после получения рыночных данных.' : `Нет изменений от ${number(selectedTableThresholds.fromPct, language)}% до ${number(selectedTableThresholds.toPct, language)}% за ${selectedTablePeriod.label}.`} /> :
               <div className="coin-table-wrap" role="region" aria-label={`Таблица активов. Период изменения: ${selectedTablePeriod.label}.`} tabIndex={0}><table className="coin-table"><thead><tr><th>АКТИВ</th><th>ЦЕНА</th><th>{selectedTablePeriod.column}</th><th className="cap-col"><span className="cap-heading-full">КАПИТАЛИЗАЦИЯ</span><span className="cap-heading-short">КАПИТАЛИЗ.</span></th></tr></thead><tbody>{tableCoins.map(coin => <tr key={`${coin.symbol}-${coin.rank}`} data-testid={`market-coin-${coin.symbol}-${coin.rank}`}><td><div className="asset-cell"><span className="rank mono">{coin.rank}</span><CoinMark image={coin.image} symbol={coin.symbol} /><span className="asset-title"><b>{coin.name}</b><small>{coin.symbol}</small></span></div></td><td className="mono price-cell">{currency(coin.priceUsd, false, language)}</td><td><Direction value={getChangeForPeriod(coin, sortPeriod, changesByPeriod)} language={language} /></td><td className="mono cap-cell">{coin.marketCapUsd > 0 ? currency(coin.marketCapUsd, true, language) : '—'}</td></tr>)}</tbody></table></div>}
-            <div className="market-foot"><span><span className="live-dot" /> ДАННЫЕ РЫНКА</span><span>{market.data ? `${tableCoins.length} активов · ранг ${rankRangeLabel(range)}` : `Ранг ${rankRangeLabel(range)}`}</span></div>
+            <div className="market-foot"><span><span className="live-dot" /> ДАННЫЕ РЫНКА</span><span>{market.data ? `${tableCoins.length} активов · ранг ${tableRankLabel}` : `Ранг ${tableRankLabel}`}</span></div>
           </section>
           <section className="panel feed-panel rise-in">
-            <div className="section-heading feed-heading"><div><span className="section-kicker">ПОСЛЕДНИЕ СОБЫТИЯ</span><h2>Сигналы цены</h2></div><span className="feed-count mono">{alerts.data ? `${priceAlerts.length.toString().padStart(2, '0')}` : '—'} <small>ЗАПИСЕЙ</small></span></div>
+            <div className="section-heading feed-heading">
+              <div><span className="section-kicker">ПОСЛЕДНИЕ СОБЫТИЯ</span><h2>Сигналы цены</h2></div>
+              <div className="feed-heading-side">
+                <span className="feed-count mono">{alerts.data ? `${priceAlerts.length.toString().padStart(2, '0')}` : '—'} <small>ЗАПИСЕЙ</small></span>
+                <div className="feed-history-setting">
+                  <span className="feed-history-copy"><span>Сохранить историю</span><small>за 24 часа</small></span>
+                  <button
+                    className={`feed-history-switch${draft.savePriceHistory ? ' on' : ''}`}
+                    type="button"
+                    role="switch"
+                    aria-checked={draft.savePriceHistory}
+                    aria-label="Сохранять историю сигналов за 24 часа"
+                    title="Сохранять историю сигналов за 24 часа"
+                    disabled={!settings.data || updateSettings.isPending}
+                    onClick={() => patch('savePriceHistory', !draft.savePriceHistory)}
+                    data-testid="toggle-price-history"
+                  >
+                    <span />
+                  </button>
+                </div>
+              </div>
+            </div>
             <div className="feed-sort-controls" role="group" aria-label="Фильтр сигналов и направление отправки в Telegram">
               <button className={`feed-sort-button all${feedFilter === 'all' ? ' active' : ''}`} type="button" disabled={!settings.data || updateSettings.isPending} aria-pressed={feedFilter === 'all'} title="Показывать и отправлять в Telegram рост и падение" onClick={() => selectFeedFilter('all')} data-testid="button-feed-all">Все</button>
               <button className={`feed-sort-button growth${feedFilter === 'growth' ? ' active' : ''}`} type="button" disabled={!settings.data || updateSettings.isPending} aria-pressed={feedFilter === 'growth'} title="Показывать и отправлять в Telegram только рост" onClick={() => selectFeedFilter('growth')} data-testid="button-feed-growth"><ArrowUpRight size={15} />Рост</button>
@@ -851,7 +908,7 @@ function AppHome() {
         </aside>
       </section>
       <section className="metrics-grid metrics-grid-compact rise-in" aria-label="Сводка рынка">
-        <Metric icon={<Coins size={16} />} label="Активов в радаре" value={market.data ? number(visibleMarketCoins.length, language) : '—'} extra={`ранг ${rankRangeLabel(range)}`} loading={market.isLoading} />
+        <Metric icon={<Coins size={16} />} label="Активов в радаре" value={market.data ? number(visibleMarketCoins.length, language) : '—'} extra={`ранг ${tableRankLabel}`} loading={market.isLoading} />
         <Metric icon={<Bell size={16} />} label="Сигналов сегодня" value={dash ? number(dash.alertsToday, language) : '—'} extra="за календарный день UTC" loading={dashboard.isLoading} />
         <Metric icon={<ShieldCheck size={16} />} label="Активные правила" value={dash ? number(dash.activeRules, language) : '—'} extra="условия мониторинга" loading={dashboard.isLoading} />
         <Metric icon={<TrendingUp size={16} />} label="BTC за 24 часа" value={dash ? <Direction value={dash.bitcoinChangePct} language={language} /> : '—'} extra={dash ? `капитализация ${currency(dash.totalMarketCapUsd, true, language)}` : 'глобальный рынок'} loading={dashboard.isLoading} />

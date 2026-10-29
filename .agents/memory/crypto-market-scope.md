@@ -26,7 +26,16 @@ description: Product constraints for Binance instruments, price/liquidation sign
 
 - Keep each user's current alert and filter settings server-side under their verified Telegram identity, and save changes automatically so they persist after closing the Mini App.
 - The unique-IP counter stores versioned keyed HMAC fingerprints, never raw IPs; keep the HMAC key stable and bump the version only when resetting the displayed total.
+- Price-signal history is enabled by default and limited to a rolling 24-hour window. Turning it off hides new in-app history but does not stop Telegram delivery.
+
+**Why:** The user requested a default-on 24-hour history control beside the signal record count.
+
+**How to apply:** Persist this preference per Telegram user; keep alert deduplication and Telegram sending independent from app-history visibility.
 
 **Why:** The user asked for each guest's settings to stay separate and survive app closure, and requested a unique-IP counter that can be reset without storing raw IP addresses.
 
 **How to apply:** Include every durable alert/filter preference in the per-user settings record. Normalize IP addresses before HMAC and deduplicate with the database primary key. Preserve the visitor HMAC key across deployments; rotate the non-secret generation prefix to reset the displayed total without retaining raw IPs.
+
+- Keep cumulative market TOP-200/300/400/500 filters distinct from page-slice rank filters; both are available in the market table and Bubble.
+**Why:** The user requested a separate TOP row while preserving the existing page ranges.
+**How to apply:** TOP-N means ranks 1 through N for the visible market/Bubble view. Existing page controls retain their page semantics and saved alert-rule scope unless the user asks to synchronize them.

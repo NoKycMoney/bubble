@@ -1,4 +1,4 @@
-import { pgTable, text, integer, real, boolean, timestamp, uniqueIndex, jsonb } from "drizzle-orm/pg-core";
+import { pgTable, text, integer, real, boolean, timestamp, uniqueIndex, index, jsonb } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod/v4";
 
@@ -18,6 +18,7 @@ export const alertSettingsTable = pgTable("crypto_alert_settings", {
   changeThresholdsByPeriod: jsonb("change_thresholds_by_period").$type<PriceChangeThresholdsByPeriod>(),
   minLiquidationUsd: real("min_liquidation_usd").notNull().default(1_000_000),
   watchPrice: boolean("watch_price").notNull().default(true),
+  savePriceHistory: boolean("save_price_history").notNull().default(true),
   watchLiquidations: boolean("watch_liquidations").notNull().default(true),
   telegramAlertsEnabled: boolean("telegram_alerts_enabled").notNull().default(false),
   telegramDirection: text("telegram_direction").notNull().default("both"),
@@ -52,9 +53,11 @@ export const cryptoAlertsTable = pgTable(
     direction: text("direction"),
     occurredAt: timestamp("occurred_at", { withTimezone: true }).notNull(),
     telegramSent: boolean("telegram_sent").notNull().default(false),
+    historyVisible: boolean("history_visible").notNull().default(true),
   },
   (table) => [
     uniqueIndex("crypto_alerts_user_dedupe_idx").on(table.telegramUserId, table.dedupeKey),
+    index("crypto_alerts_history_idx").on(table.telegramUserId, table.kind, table.historyVisible, table.occurredAt),
   ],
 );
 

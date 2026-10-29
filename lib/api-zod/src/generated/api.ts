@@ -285,6 +285,7 @@ export const GetAlertSettingsResponse = zod.object({
 })
 }),
   "watchPrice": zod.boolean(),
+  "savePriceHistory": zod.boolean(),
   "telegramAlertsEnabled": zod.boolean(),
   "telegramDirection": zod.enum(['both', 'growth', 'fall']),
   "updatedAt": zod.coerce.date()
@@ -361,6 +362,7 @@ export const UpdateAlertSettingsBody = zod.object({
 })
 }).optional(),
   "watchPrice": zod.boolean(),
+  "savePriceHistory": zod.boolean(),
   "telegramAlertsEnabled": zod.boolean(),
   "telegramDirection": zod.enum(['both', 'growth', 'fall'])
 })
@@ -432,6 +434,7 @@ export const UpdateAlertSettingsResponse = zod.object({
 })
 }),
   "watchPrice": zod.boolean(),
+  "savePriceHistory": zod.boolean(),
   "telegramAlertsEnabled": zod.boolean(),
   "telegramDirection": zod.enum(['both', 'growth', 'fall']),
   "updatedAt": zod.coerce.date()

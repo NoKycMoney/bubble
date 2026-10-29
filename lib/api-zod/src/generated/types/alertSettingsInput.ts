@@ -27,6 +27,7 @@ export interface AlertSettingsInput {
   changeThresholdToPct: number;
   changeThresholdsByPeriod?: PriceChangeThresholdsByPeriod;
   watchPrice: boolean;
+  savePriceHistory: boolean;
   telegramAlertsEnabled: boolean;
   telegramDirection: AlertSettingsInputTelegramDirection;
 }

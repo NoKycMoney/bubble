@@ -354,6 +354,7 @@ export interface AlertSettings {
   changeThresholdToPct: number;
   changeThresholdsByPeriod: PriceChangeThresholdsByPeriod;
   watchPrice: boolean;
+  savePriceHistory: boolean;
   telegramAlertsEnabled: boolean;
   telegramDirection: AlertSettingsTelegramDirection;
   updatedAt: string;
@@ -417,6 +418,7 @@ export interface AlertSettingsInput {
   changeThresholdToPct: number;
   changeThresholdsByPeriod?: PriceChangeThresholdsByPeriod;
   watchPrice: boolean;
+  savePriceHistory: boolean;
   telegramAlertsEnabled: boolean;
   telegramDirection: AlertSettingsInputTelegramDirection;
 }

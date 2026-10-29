@@ -409,7 +409,7 @@ components:
         "1w": { $ref: "#/components/schemas/PriceChangeThreshold" }
     AlertSettings:
       type: object
-      required: [rankLimit, changePeriod, changeSortMode, changeThresholdFromPct, changeThresholdToPct, changeThresholdsByPeriod, watchPrice, telegramAlertsEnabled, telegramDirection, updatedAt]
+      required: [rankLimit, changePeriod, changeSortMode, changeThresholdFromPct, changeThresholdToPct, changeThresholdsByPeriod, watchPrice, savePriceHistory, telegramAlertsEnabled, telegramDirection, updatedAt]
       properties:
         rankLimit: { type: integer, enum: [100, 200, 300, 400, 500, 1000, 2000] }
         changePeriod: { type: string, enum: ["15m", "1h", "4h", "1d", "1w"] }
@@ -418,12 +418,13 @@ components:
         changeThresholdToPct: { type: number, minimum: 0.1, maximum: 100 }
         changeThresholdsByPeriod: { $ref: "#/components/schemas/PriceChangeThresholdsByPeriod" }
         watchPrice: { type: boolean }
+        savePriceHistory: { type: boolean }
         telegramAlertsEnabled: { type: boolean }
         telegramDirection: { type: string, enum: ["both", "growth", "fall"] }
         updatedAt: { type: string, format: date-time }
     AlertSettingsInput:
       type: object
-      required: [rankLimit, changePeriod, changeSortMode, changeThresholdFromPct, changeThresholdToPct, watchPrice, telegramAlertsEnabled, telegramDirection]
+      required: [rankLimit, changePeriod, changeSortMode, changeThresholdFromPct, changeThresholdToPct, watchPrice, savePriceHistory, telegramAlertsEnabled, telegramDirection]
       properties:
         rankLimit: { type: integer, enum: [100, 200, 300, 400, 500, 1000, 2000] }
         changePeriod: { type: string, enum: ["15m", "1h", "4h", "1d", "1w"] }
@@ -432,6 +433,7 @@ components:
         changeThresholdToPct: { type: number, minimum: 0.1, maximum: 100 }
         changeThresholdsByPeriod: { $ref: "#/components/schemas/PriceChangeThresholdsByPeriod" }
         watchPrice: { type: boolean }
+        savePriceHistory: { type: boolean }
         telegramAlertsEnabled: { type: boolean }
         telegramDirection: { type: string, enum: ["both", "growth", "fall"] }
     TelegramStatus:
