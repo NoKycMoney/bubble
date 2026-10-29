@@ -265,7 +265,7 @@ function AppHome() {
     persistSettings(draft.telegramAlertsEnabled, true);
   };
   const resetPriceChangeFilter = () => {
-    patch('changeThresholdFromPct', 10);
+    patch('changeThresholdFromPct', 0);
     patch('changeThresholdToPct', 100);
   };
   const toggleTelegramAlerts = () => {
@@ -342,7 +342,7 @@ function AppHome() {
   }, [alerts.data, feedFilter]);
   const dash = dashboard.data;
   const selectedTablePeriod = TABLE_PERIODS.find(period => period.value === sortPeriod) ?? TABLE_PERIODS[0];
-  const thresholdInvalid = draft.changeThresholdFromPct < 0.1
+  const thresholdInvalid = draft.changeThresholdFromPct < 0
     || draft.changeThresholdFromPct > 100
     || draft.changeThresholdToPct < 0.1
     || draft.changeThresholdToPct > 100
@@ -408,7 +408,7 @@ function AppHome() {
               <button className={`feed-sort-button growth${feedFilter === 'growth' ? ' active' : ''}`} type="button" disabled={!settings.data || updateSettings.isPending} aria-pressed={feedFilter === 'growth'} title="Показывать и отправлять в Telegram только рост" onClick={() => selectFeedFilter('growth')} data-testid="button-feed-growth"><ArrowUpRight size={15} />Рост</button>
               <button className={`feed-sort-button fall${feedFilter === 'fall' ? ' active' : ''}`} type="button" disabled={!settings.data || updateSettings.isPending} aria-pressed={feedFilter === 'fall'} title="Показывать и отправлять в Telegram только падение" onClick={() => selectFeedFilter('fall')} data-testid="button-feed-fall"><ArrowDownRight size={15} />Падение</button>
             </div>
-            {alerts.isError ? <QueryError text="Не удалось получить ленту сигналов." retry={() => void alerts.refetch()} /> : alerts.isLoading ? <div className="feed-loading">{Array.from({ length: 3 }, (_, i) => <div className="feed-skeleton" key={i} />)}</div> : priceAlerts.length === 0 ? <EmptyState title={feedFilter === 'all' ? 'Ценовых сигналов пока нет' : feedFilter === 'growth' ? 'Сигналов роста пока нет' : 'Сигналов падения пока нет'} detail={feedFilter === 'all' ? 'Когда рынок пересечёт ваши пороги, отчёт появится здесь и в Telegram.' : 'За выбранный период подходящих сигналов нет.'} /> : <div className="feed-list">{priceAlerts.map(alert => <AlertRow key={alert.id} alert={alert} />)}</div>}
+            {alerts.isError ? <QueryError text="Не удалось получить ленту сигналов." retry={() => void alerts.refetch()} /> : alerts.isLoading ? <div className="feed-loading">{Array.from({ length: 3 }, (_, i) => <div className="feed-skeleton" key={i} />)}</div> : priceAlerts.length === 0 ? <EmptyState title={feedFilter === 'all' ? 'Ценовых сигналов пока нет' : feedFilter === 'growth' ? 'Сигналов роста пока нет' : 'Сигналов падения пока нет'} detail={feedFilter === 'all' ? 'Когда рынок пересечёт ваши пороги, отчёт появится здесь и в Telegram.' : 'За выбранный период подходящих сигналов нет.'} /> : <div className="feed-list" role="region" aria-label="Список сигналов цены" tabIndex={0}>{priceAlerts.map(alert => <AlertRow key={alert.id} alert={alert} />)}</div>}
             <div className="feed-footer"><span>Ценовые отчёты доступны в Telegram и приложении</span><Send size={14} /></div>
           </section>
         </div>
@@ -424,7 +424,7 @@ function AppHome() {
               </div>
               <div className="price-filter-actions"><button className="reset-price-filter" type="button" onClick={resetPriceChangeFilter} title="Сбросить только значения «От» и «До»" data-testid="button-reset-price-filter"><RotateCcw size={12} />Сброс</button></div>
               <div className="threshold-range">
-                <label className="threshold-endpoint"><span>От</span><div className="input-shell"><input aria-label="Изменение цены от" type="number" min="0.1" max="100" step="0.1" value={draft.changeThresholdFromPct} onChange={event => { const input = event.currentTarget; const normalized = withoutLeadingZeros(input.value); if (normalized !== input.value) input.value = normalized; patch('changeThresholdFromPct', Number(normalized) || 0); setSortMode('gainToLoss'); }} data-testid="input-price-threshold-from" /><span>%</span></div></label>
+                <label className="threshold-endpoint"><span>От</span><div className="input-shell"><input aria-label="Изменение цены от" type="number" min="0" max="100" step="0.1" value={draft.changeThresholdFromPct} onChange={event => { const input = event.currentTarget; const normalized = withoutLeadingZeros(input.value); if (normalized !== input.value) input.value = normalized; patch('changeThresholdFromPct', Number(normalized) || 0); setSortMode('gainToLoss'); }} data-testid="input-price-threshold-from" /><span>%</span></div></label>
                 <label className="threshold-endpoint"><span>До</span><div className="input-shell"><input aria-label="Изменение цены до" type="number" min="0.1" max="100" step="0.1" value={draft.changeThresholdToPct} onChange={event => { const input = event.currentTarget; const normalized = withoutLeadingZeros(input.value); if (normalized !== input.value) input.value = normalized; patch('changeThresholdToPct', Number(normalized) || 0); setSortMode('gainToLoss'); }} data-testid="input-price-threshold-to" /><span>%</span></div></label>
               </div><p className="field-help">Фильтрует таблицу и сигналы за выбранный период</p>{draft.changeThresholdFromPct > draft.changeThresholdToPct && <p className="save-error" role="alert">Значение «От» не может быть больше значения «До».</p>}</div>
               <div className="rule-separator" />

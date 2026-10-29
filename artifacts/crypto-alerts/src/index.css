@@ -391,7 +391,9 @@ button, input, select { font: inherit; }
 .feed-sort-button.growth.active { border-color:rgba(53,232,144,.75);background:rgba(28,127,75,.23);box-shadow:0 0 14px rgba(30,219,122,.12); }
 .feed-sort-button.fall { color:#ed8290;border-color:rgba(228,91,111,.3);background:rgba(130,38,52,.08); }
 .feed-sort-button.fall.active { border-color:rgba(255,105,126,.75);background:rgba(130,38,52,.23);box-shadow:0 0 14px rgba(228,66,91,.12); }
-.feed-list { border-top:1px solid rgba(119,134,152,.11); }
+.feed-list { max-height:560px;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;scrollbar-width:thin;scrollbar-color:rgba(105,160,121,.35) transparent;border-top:1px solid rgba(119,134,152,.11); }
+.feed-list::-webkit-scrollbar { width:5px; }
+.feed-list::-webkit-scrollbar-thumb { border-radius:5px;background:rgba(105,160,121,.35); }
 .feed-row { display:flex;gap:12px;padding:15px 0;border-bottom:1px solid rgba(119,134,152,.11); }
 .feed-icon { width:31px;height:31px;border-radius:9px;display:grid;place-items:center;flex:none; }
 .feed-icon.price { color:#89d2a7;background:#243b31; }
@@ -540,6 +542,7 @@ button, input, select { font: inherit; }
   .change-sort-button { gap:4px;padding:7px 8px;font-size:9px; }
   .table-timeframes { margin:0 15px 10px;padding:4px;gap:2px; }
   .table-timeframe { padding:7px 2px;font-size:9px; }
+  .feed-list { max-height:610px; }
   .coin-table th:first-child,.coin-table td:first-child { padding-left:6px;padding-right:3px; }
   .coin-table th:last-child,.coin-table td:last-child { padding-right:5px; }
   .coin-table td { padding-top:12px;padding-bottom:12px; }

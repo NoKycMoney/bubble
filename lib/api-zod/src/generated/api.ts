@@ -133,7 +133,7 @@ export const ListAlertsResponse = zod.array(ListAlertsResponseItem)
 /**
  * @summary Get alert preferences
  */
-export const getAlertSettingsResponseChangeThresholdFromPctMin = 0.1;
+export const getAlertSettingsResponseChangeThresholdFromPctMin = 0;
 export const getAlertSettingsResponseChangeThresholdFromPctMax = 100;
 
 export const getAlertSettingsResponseChangeThresholdToPctMin = 0.1;
@@ -156,7 +156,7 @@ export const GetAlertSettingsResponse = zod.object({
 /**
  * @summary Update alert preferences
  */
-export const updateAlertSettingsBodyChangeThresholdFromPctMin = 0.1;
+export const updateAlertSettingsBodyChangeThresholdFromPctMin = 0;
 export const updateAlertSettingsBodyChangeThresholdFromPctMax = 100;
 
 export const updateAlertSettingsBodyChangeThresholdToPctMin = 0.1;
@@ -174,7 +174,7 @@ export const UpdateAlertSettingsBody = zod.object({
   "telegramDirection": zod.enum(['both', 'growth', 'fall'])
 })
 
-export const updateAlertSettingsResponseChangeThresholdFromPctMin = 0.1;
+export const updateAlertSettingsResponseChangeThresholdFromPctMin = 0;
 export const updateAlertSettingsResponseChangeThresholdFromPctMax = 100;
 
 export const updateAlertSettingsResponseChangeThresholdToPctMin = 0.1;

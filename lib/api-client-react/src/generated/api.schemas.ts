@@ -197,7 +197,7 @@ export interface AlertSettings {
   rankLimit: AlertSettingsRankLimit;
   changePeriod: AlertSettingsChangePeriod;
   /**
-     * @minimum 0.1
+     * @minimum 0
      * @maximum 100
      */
   changeThresholdFromPct: number;
@@ -249,7 +249,7 @@ export interface AlertSettingsInput {
   rankLimit: AlertSettingsInputRankLimit;
   changePeriod: AlertSettingsInputChangePeriod;
   /**
-     * @minimum 0.1
+     * @minimum 0
      * @maximum 100
      */
   changeThresholdFromPct: number;
