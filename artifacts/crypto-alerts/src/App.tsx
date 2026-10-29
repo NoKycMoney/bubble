@@ -899,8 +899,6 @@ function AppHome() {
       <section className="metrics-grid metrics-grid-compact rise-in" aria-label="Сводка рынка">
         <Metric icon={<Coins size={16} />} label="Активов в радаре" value={market.data ? number(visibleMarketCoins.length, language) : '—'} extra={`ранг ${tableRankLabel}`} loading={market.isLoading} />
         <Metric icon={<Bell size={16} />} label="Сигналов сегодня" value={dash ? number(dash.alertsToday, language) : '—'} extra="за календарный день UTC" loading={dashboard.isLoading} />
-        <Metric icon={<ShieldCheck size={16} />} label="Активные правила" value={dash ? number(dash.activeRules, language) : '—'} extra="условия мониторинга" loading={dashboard.isLoading} />
-        <Metric icon={<TrendingUp size={16} />} label="BTC за 24 часа" value={dash ? <Direction value={dash.bitcoinChangePct} language={language} /> : '—'} extra={dash ? `капитализация ${currency(dash.totalMarketCapUsd, true, language)}` : 'глобальный рынок'} loading={dashboard.isLoading} />
       </section>
       {dashboard.isError && <QueryError language={language} text="Не удалось загрузить сводку рынка." retry={() => void dashboard.refetch()} />}
       </div> : <div id="liquidations-dashboard" role="tabpanel" aria-labelledby="tab-liquidations">
