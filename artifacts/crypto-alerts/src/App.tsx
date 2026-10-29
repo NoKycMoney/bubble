@@ -86,6 +86,13 @@ function relative(value?: string) {
   if (Number.isNaN(parsed.getTime())) return 'ожидаем данные';
   return `обновлено в ${new Intl.DateTimeFormat('ru-RU', { hour: '2-digit', minute: '2-digit' }).format(parsed)}`;
 }
+function signalTime(value?: string) {
+  if (!value) return '—';
+  const parsed = new Date(value);
+  return Number.isNaN(parsed.getTime())
+    ? '—'
+    : new Intl.DateTimeFormat('ru-RU', { hour: '2-digit', minute: '2-digit' }).format(parsed);
+}
 function Direction({ value }: { value?: number | null }) {
   if (value == null || !Number.isFinite(value)) return <span className="change neutral">—</span>;
   const positive = (value ?? 0) >= 0;
@@ -108,7 +115,7 @@ function AlertRow({ alert }: { alert: Alert }) {
     <div className="feed-main">
       <div className="feed-head"><strong>{alert.symbol} <span className="feed-name">{alert.name}</span></strong><span className={`feed-change ${alert.changePct == null ? 'neutral' : rise ? 'positive-text' : 'negative-text'}`} aria-label="Изменение цены">{alert.changePct == null ? '—' : `${rise ? '+' : ''}${number(alert.changePct)}%`}</span></div>
       <p>{rise ? 'Рост' : 'Падение'}{periodLabel ? ` за ${periodLabel}` : ''} · {currency(alert.priceUsd)}</p>
-      <div className="feed-meta"><span>Ранг #{alert.rank ?? '—'}</span><span className={alert.telegramSent ? 'sent' : 'not-sent'}>{alert.telegramSent ? <><Check size={12} /> Telegram</> : <><Clock3 size={12} /> только приложение</>}</span></div>
+      <div className="feed-meta"><span>Ранг #{alert.rank ?? '—'}</span><span className="feed-time"><Clock3 size={12} />{signalTime(alert.occurredAt)}</span></div>
     </div>
   </article>;
 }
