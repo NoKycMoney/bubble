@@ -7,21 +7,18 @@ import {
   useGetMarketCoinMovements,
 } from '@workspace/api-client-react';
 import type {
-  Alert,
   GetMarketCoinHistoryParams,
   GetMarketCoinMovementsParams,
   MarketCoin,
   MarketCoinHistoryPeriod,
   MarketMovementCoin,
 } from '@workspace/api-client-react';
-import { getRankRangeBounds, RANK_RANGES, rankRangeLabel } from '@/lib/rank-range';
+import { ALL_ASSETS_RANGE, getRankRangeBounds, marketQueryRange, RANK_RANGES, rankRangeLabel } from '@/lib/rank-range';
 
 type BubbleModeProps = {
   coins: MarketCoin[];
   range: number;
-  liquidations: Alert[];
   marketLoading: boolean;
-  liquidationsLoading: boolean;
   onRangeChange: (range: number) => void;
   onClose: () => void;
 };
@@ -71,44 +68,16 @@ function priceFormat(value: number) {
   }).format(value);
 }
 
-function compactCurrency(value?: number | null) {
-  if (value == null || !Number.isFinite(value)) return '—';
-  const amount = new Intl.NumberFormat('ru-RU', {
-    notation: 'compact',
-    maximumFractionDigits: 1,
-  }).format(value);
-  return `${amount} $`;
-}
-
-function alertTime(value: string) {
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return '—';
-  return new Intl.DateTimeFormat('ru-RU', {
-    hour: '2-digit',
-    minute: '2-digit',
-  }).format(date);
-}
-
-function liquidationBubbleSize(alert: Alert, count: number) {
-  const notional = Math.max(alert.notionalUsd ?? 0, 100_000);
-  const scaled = 66 + Math.min(26, Math.max(0, (Math.log10(notional) - 5) * 7));
-  return Math.round(Math.max(58, scaled - Math.max(0, count - 8) * 1.25));
-}
-
 function seededUnit(value: number, salt: number) {
   const raw = Math.sin((value + salt) * 12.9898) * 43758.5453;
   return raw - Math.floor(raw);
 }
 
-function BubbleMode({ coins, range, liquidations, marketLoading, liquidationsLoading, onRangeChange, onClose }: BubbleModeProps) {
+function BubbleMode({ coins, range, marketLoading, onRangeChange, onClose }: BubbleModeProps) {
   const rankBounds = getRankRangeBounds(range);
   const rankedCoins = useMemo(
     () => [...coins].filter(coin => coin.rank >= rankBounds.start && coin.rank <= rankBounds.end).sort((a, b) => a.rank - b.rank),
     [coins, rankBounds.end, rankBounds.start],
-  );
-  const liquidationItems = useMemo(
-    () => liquidations.filter(alert => alert.kind === 'liquidation').sort((a, b) => new Date(b.occurredAt).getTime() - new Date(a.occurredAt).getTime()),
-    [liquidations],
   );
   const [selected, setSelected] = useState<MarketCoin | null>(null);
   const [period, setPeriod] = useState<MarketCoinHistoryPeriod>('1d');
@@ -124,7 +93,7 @@ function BubbleMode({ coins, range, liquidations, marketLoading, liquidationsLoa
   const suppressClickUntilRef = useRef(0);
 
   const movementParams: GetMarketCoinMovementsParams = {
-    range: range as GetMarketCoinMovementsParams['range'],
+    range: marketQueryRange(range) as GetMarketCoinMovementsParams['range'],
     period,
   };
   const movementQuery = useGetMarketCoinMovements(movementParams, {
@@ -544,7 +513,7 @@ function BubbleMode({ coins, range, liquidations, marketLoading, liquidationsLoa
                 >
                   <span className="bubble-range-radio" />
                   <strong>{rankRangeLabel(value)}</strong>
-                  <span className="bubble-range-current">{bounds.end - bounds.start + 1}</span>
+                  <span className="bubble-range-current">{value === ALL_ASSETS_RANGE ? 'Все' : bounds.end - bounds.start + 1}</span>
                 </button>
                 );
               })}
@@ -563,33 +532,6 @@ function BubbleMode({ coins, range, liquidations, marketLoading, liquidationsLoa
             <div><span className="bubble-live-dot" /> РАНГ {rankRangeLabel(range)}<span className="bubble-meta-divider" />{visibleCoins.length} АКТИВОВ</div>
             <p><Move size={13} /> Перетаскивайте монеты · нажмите для графика</p>
           </div>
-          <section className="liquidation-bubble-lane" aria-label="Крупные ликвидации">
-            <div className="liquidation-bubble-heading"><span>КРУПНЫЕ ЛИКВИДАЦИИ</span><span>{liquidationsLoading ? 'обновляем…' : `${liquidationItems.length} событий`}</span></div>
-            {liquidationsLoading && liquidationItems.length === 0
-              ? <p className="liquidation-bubble-empty">Загружаем отчёты о ликвидациях…</p>
-              : liquidationItems.length === 0
-                ? <p className="liquidation-bubble-empty">Пока нет крупных ликвидаций</p>
-                : <div className="liquidation-bubble-track">
-                  {liquidationItems.map(alert => {
-                    const longLiquidation = (alert.direction ?? '').toLowerCase().includes('лонгов');
-                    const size = liquidationBubbleSize(alert, liquidationItems.length);
-                    return <div
-                      key={alert.id}
-                      className={`liquidation-event-bubble ${longLiquidation ? 'is-long' : 'is-short'}`}
-                      style={{ width: size, height: size }}
-                      role="img"
-                      aria-label={`${alert.symbol}: ${alert.direction || 'ликвидация'}, ${compactCurrency(alert.notionalUsd)}, ${alertTime(alert.occurredAt)}`}
-                      title={`${alert.symbol} · ${alert.direction || 'Ликвидация'} · ${compactCurrency(alert.notionalUsd)} · ${alertTime(alert.occurredAt)}`}
-                      data-testid={`liquidation-bubble-${alert.id}`}
-                    >
-                      <span className="liquidation-event-side">{longLiquidation ? 'ЛОНГ' : 'ШОРТ'}</span>
-                      <strong>{alert.symbol}</strong>
-                      <span className="liquidation-event-value">{compactCurrency(alert.notionalUsd)}</span>
-                      <span className="liquidation-event-time">{alertTime(alert.occurredAt)}</span>
-                    </div>;
-                  })}
-                </div>}
-          </section>
           {visibleCoins.length === 0 ? (
             <div className="bubble-empty">
               <span className="bubble-empty-orbit" />

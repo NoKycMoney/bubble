@@ -386,7 +386,6 @@ button, input, select { font: inherit; }
 .feed-row { display:flex;gap:12px;padding:15px 0;border-bottom:1px solid rgba(119,134,152,.11); }
 .feed-icon { width:31px;height:31px;border-radius:9px;display:grid;place-items:center;flex:none; }
 .feed-icon.price { color:#89d2a7;background:#243b31; }
-.feed-icon.liquidation { color:#e2a984;background:#3c302b; }
 .feed-main { flex:1;min-width:0; }
 .feed-head { display:flex;justify-content:space-between;gap:10px;align-items:center; }
 .feed-head strong { color:#dbe3e4;font-size:11px; }
@@ -399,29 +398,6 @@ button, input, select { font: inherit; }
 .not-sent { color:#c19473; }
 .feed-footer { display:flex;justify-content:space-between;align-items:center;color:#687783;font-size:9px;padding:12px 0 14px; }
 .feed-footer svg { color:#89c6a5; }
-.liquidation-panel { padding:21px 22px 0; }
-.liquidation-settings { margin-top:17px;padding-top:16px;border-top:1px solid rgba(105,160,121,.14); }
-.liquidation-settings .section-heading { margin-bottom:16px; }
-.liquidation-panel .liquidation-timeframes { margin:12px 0; }
-.liquidation-table-wrap { overflow-x:auto; overscroll-behavior:contain; }
-.liquidation-table { width:100%; min-width:550px; border-collapse:collapse; text-align:left; }
-.liquidation-table th { position:sticky; top:0; z-index:1; padding:11px 10px; color:#6d8979; background:#09130c; font:9px var(--app-font-mono); letter-spacing:.1em; white-space:nowrap; }
-.liquidation-table th:first-child,.liquidation-table td:first-child { padding-left:22px; }
-.liquidation-table th:last-child,.liquidation-table td:last-child { padding-right:22px; }
-.liquidation-table td { padding:12px 10px; border-top:1px solid rgba(105,160,121,.12); color:#e0f1e6; font-size:10px; white-space:nowrap; }
-.liquidation-table tbody tr { transition:background .16s; }
-.liquidation-table tbody tr:hover { background:rgba(35,231,127,.055); }
-.liquidation-asset { display:flex; flex-direction:column; gap:3px; }
-.liquidation-asset strong { color:#e7f6ec; font-size:11px; }
-.liquidation-asset small { color:#6d8d79; font:8px var(--app-font-mono); }
-.liquidation-side { display:inline-flex; padding:5px 7px; border-radius:6px; font-size:9px; }
-.liquidation-side.long { color:#ff8da0; background:rgba(125,30,49,.22); }
-.liquidation-side.short { color:#55eaa0; background:rgba(18,101,55,.24); }
-.liquidation-value { color:#e8f5ec; font-size:10px; }
-.liquidation-time { color:#8fa797; }
-.liquidation-delivery { display:inline-flex; padding:4px 6px; border-radius:5px; font-size:8px; }
-.liquidation-delivery.sent { color:#49e995; background:rgba(18,101,55,.2); }
-.liquidation-delivery.pending { color:#f3b27c; background:rgba(113,70,30,.17); }
 .settings-panel { padding:21px 20px 18px; }
 .settings-period-control { position:relative; }
 .settings-icon { width:32px;height:32px;display:grid;place-items:center;padding:0;color:#91c9aa;border:1px solid #394b42;border-radius:9px;background:#25342e;cursor:pointer;transition:border-color .16s,background .16s,box-shadow .16s; }
@@ -748,18 +724,6 @@ button, input, select { font: inherit; }
 .bubble-live-dot { width: 6px; height: 6px; border-radius: 50%; background: #37ef98; box-shadow: 0 0 12px rgba(55,239,152,.68); }
 .bubble-meta-divider { width: 1px; height: 12px; margin: 0 3px; background: rgba(157, 191, 167, .2); }
 .bubble-map-meta p { display: flex; align-items: center; gap: 7px; margin: 0; color: #627469; letter-spacing: 0; }
-.liquidation-bubble-lane { display: flex; flex: none; flex-direction: column; gap: 8px; padding: 9px clamp(15px, 4vw, 58px) 10px; border-bottom: 1px solid rgba(173, 223, 194, .09); }
-.liquidation-bubble-heading { display: flex; align-items: center; justify-content: space-between; color: #789384; font: 8px var(--app-font-mono); letter-spacing: .1em; }
-.liquidation-bubble-heading span:last-child { color: #63776a; letter-spacing: 0; }
-.liquidation-bubble-track { display: flex; gap: 10px; overflow-x: auto; padding: 2px 1px 6px; scrollbar-width: thin; scrollbar-color: rgba(78,157,104,.28) transparent; }
-.liquidation-event-bubble { position: relative; display: flex; flex: 0 0 auto; flex-direction: column; align-items: center; justify-content: center; gap: 2px; overflow: hidden; border: 1px solid var(--liq-edge); border-radius: 50%; color: #f0fff5; background: radial-gradient(ellipse at 34% 18%, var(--liq-glare), transparent 38%), radial-gradient(circle at 50% 68%, var(--liq-core), rgba(7,20,13,.96) 74%); box-shadow: inset 0 2px 7px rgba(255,255,255,.14), inset 0 -10px 17px var(--liq-shadow), 0 0 19px var(--liq-halo); text-align: center; }
-.liquidation-event-bubble.is-long { --liq-edge:rgba(255,107,129,.5); --liq-glare:rgba(255,184,193,.32); --liq-core:rgba(129,28,52,.72); --liq-shadow:rgba(100,13,36,.46); --liq-halo:rgba(255,50,94,.15); }
-.liquidation-event-bubble.is-short { --liq-edge:rgba(45,255,152,.47); --liq-glare:rgba(151,255,201,.32); --liq-core:rgba(4,114,59,.7); --liq-shadow:rgba(0,83,42,.45); --liq-halo:rgba(0,255,133,.14); }
-.liquidation-event-side { position: relative; color:rgba(230,243,235,.68); font:7px var(--app-font-mono); letter-spacing:.08em; }
-.liquidation-event-bubble strong { position:relative; max-width:88%; overflow:hidden; color:#f0fff5; font-size:12px; font-weight:800; text-overflow:ellipsis; }
-.liquidation-event-value { position:relative; color:#d7f5e2; font:8px var(--app-font-mono); white-space:nowrap; }
-.liquidation-event-time { position:relative; color:rgba(221,239,226,.55); font:7px var(--app-font-mono); }
-.liquidation-bubble-empty { margin:0; color:#728479; font-size:9px; }
 .bubble-field-scroll {
   position: relative;
   flex: 1;
@@ -1016,11 +980,6 @@ button, input, select { font: inherit; }
   .market-actions { gap: 6px; }
   .market-live-toggle { min-width:62px;height:34px;gap:5px;padding:0 7px;font-size:9px; }
   .bubble-mode-launch { min-height: 34px; gap: 6px; padding: 0 8px; font-size: 9px; }
-  .liquidation-panel { padding:17px 16px 0; }
-  .liquidation-table th:first-child,.liquidation-table td:first-child { padding-left:14px; }
-  .liquidation-table th:last-child,.liquidation-table td:last-child { padding-right:14px; }
-  .liquidation-bubble-lane { padding-top:8px; padding-bottom:8px; }
-  .liquidation-event-bubble strong { font-size:10px; }
 }
 
 /* Crypto Bubbl identity: black glass, emerald light, glossy market bubbles. */
@@ -1135,7 +1094,6 @@ body { background:#050806; }
 .feed-list,.feed-row,.feed-footer { border-color:rgba(105,160,121,.16); }
 .feed-count { color:#49f49c; }
 .feed-icon.price { color:#4cf49d;background:rgba(18,101,55,.3);box-shadow:inset 0 0 0 1px rgba(53,235,139,.13); }
-.feed-icon.liquidation { color:#ffad87;background:rgba(113,50,40,.22); }
 .feed-head strong,.feed-head p { color:#e2f3e8; }
 .feed-meta { color:#769080; }
 .sent { color:#49e995; }

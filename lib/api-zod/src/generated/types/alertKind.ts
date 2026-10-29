@@ -11,5 +11,4 @@ export type AlertKind = typeof AlertKind[keyof typeof AlertKind];
 
 export const AlertKind = {
   price: 'price',
-  liquidation: 'liquidation',
 } as const;

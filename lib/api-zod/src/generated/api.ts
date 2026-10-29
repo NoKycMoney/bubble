@@ -117,15 +117,13 @@ export const ListAlertsQueryParams = zod.object({
 
 export const ListAlertsResponseItem = zod.object({
   "id": zod.string(),
-  "kind": zod.enum(['price', 'liquidation']),
+  "kind": zod.enum(['price']),
   "symbol": zod.string(),
   "name": zod.string(),
   "rank": zod.number().int().nullish(),
   "priceUsd": zod.number().nullish(),
   "changePct": zod.number().nullish(),
   "changePeriod": zod.union([zod.literal('15m'),zod.literal('1h'),zod.literal('4h'),zod.literal('1d'),zod.literal('1w'),zod.literal(null)]).nullable(),
-  "notionalUsd": zod.number().nullish(),
-  "direction": zod.string().nullish(),
   "occurredAt": zod.coerce.date(),
   "telegramSent": zod.boolean()
 })
@@ -141,18 +139,14 @@ export const getAlertSettingsResponseChangeThresholdFromPctMax = 100;
 export const getAlertSettingsResponseChangeThresholdToPctMin = 0.1;
 export const getAlertSettingsResponseChangeThresholdToPctMax = 100;
 
-export const getAlertSettingsResponseMinLiquidationUsdMin = 1000;
-
 
 
 export const GetAlertSettingsResponse = zod.object({
-  "rankLimit": zod.union([zod.literal(100),zod.literal(200),zod.literal(300),zod.literal(400),zod.literal(500),zod.literal(1000)]),
+  "rankLimit": zod.union([zod.literal(100),zod.literal(200),zod.literal(300),zod.literal(400),zod.literal(500),zod.literal(1000),zod.literal(2000)]),
   "changePeriod": zod.enum(['15m', '1h', '4h', '1d', '1w']),
   "changeThresholdFromPct": zod.number().min(getAlertSettingsResponseChangeThresholdFromPctMin).max(getAlertSettingsResponseChangeThresholdFromPctMax),
   "changeThresholdToPct": zod.number().min(getAlertSettingsResponseChangeThresholdToPctMin).max(getAlertSettingsResponseChangeThresholdToPctMax),
-  "minLiquidationUsd": zod.number().min(getAlertSettingsResponseMinLiquidationUsdMin),
   "watchPrice": zod.boolean(),
-  "watchLiquidations": zod.boolean(),
   "telegramAlertsEnabled": zod.boolean(),
   "updatedAt": zod.coerce.date()
 })
@@ -167,18 +161,14 @@ export const updateAlertSettingsBodyChangeThresholdFromPctMax = 100;
 export const updateAlertSettingsBodyChangeThresholdToPctMin = 0.1;
 export const updateAlertSettingsBodyChangeThresholdToPctMax = 100;
 
-export const updateAlertSettingsBodyMinLiquidationUsdMin = 1000;
-
 
 
 export const UpdateAlertSettingsBody = zod.object({
-  "rankLimit": zod.union([zod.literal(100),zod.literal(200),zod.literal(300),zod.literal(400),zod.literal(500),zod.literal(1000)]),
+  "rankLimit": zod.union([zod.literal(100),zod.literal(200),zod.literal(300),zod.literal(400),zod.literal(500),zod.literal(1000),zod.literal(2000)]),
   "changePeriod": zod.enum(['15m', '1h', '4h', '1d', '1w']),
   "changeThresholdFromPct": zod.number().min(updateAlertSettingsBodyChangeThresholdFromPctMin).max(updateAlertSettingsBodyChangeThresholdFromPctMax),
   "changeThresholdToPct": zod.number().min(updateAlertSettingsBodyChangeThresholdToPctMin).max(updateAlertSettingsBodyChangeThresholdToPctMax),
-  "minLiquidationUsd": zod.number().min(updateAlertSettingsBodyMinLiquidationUsdMin),
   "watchPrice": zod.boolean(),
-  "watchLiquidations": zod.boolean(),
   "telegramAlertsEnabled": zod.boolean()
 })
 
@@ -188,18 +178,14 @@ export const updateAlertSettingsResponseChangeThresholdFromPctMax = 100;
 export const updateAlertSettingsResponseChangeThresholdToPctMin = 0.1;
 export const updateAlertSettingsResponseChangeThresholdToPctMax = 100;
 
-export const updateAlertSettingsResponseMinLiquidationUsdMin = 1000;
-
 
 
 export const UpdateAlertSettingsResponse = zod.object({
-  "rankLimit": zod.union([zod.literal(100),zod.literal(200),zod.literal(300),zod.literal(400),zod.literal(500),zod.literal(1000)]),
+  "rankLimit": zod.union([zod.literal(100),zod.literal(200),zod.literal(300),zod.literal(400),zod.literal(500),zod.literal(1000),zod.literal(2000)]),
   "changePeriod": zod.enum(['15m', '1h', '4h', '1d', '1w']),
   "changeThresholdFromPct": zod.number().min(updateAlertSettingsResponseChangeThresholdFromPctMin).max(updateAlertSettingsResponseChangeThresholdFromPctMax),
   "changeThresholdToPct": zod.number().min(updateAlertSettingsResponseChangeThresholdToPctMin).max(updateAlertSettingsResponseChangeThresholdToPctMax),
-  "minLiquidationUsd": zod.number().min(updateAlertSettingsResponseMinLiquidationUsdMin),
   "watchPrice": zod.boolean(),
-  "watchLiquidations": zod.boolean(),
   "telegramAlertsEnabled": zod.boolean(),
   "updatedAt": zod.coerce.date()
 })

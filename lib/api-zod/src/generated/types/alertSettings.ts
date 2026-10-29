@@ -21,10 +21,7 @@ export interface AlertSettings {
      * @maximum 100
      */
   changeThresholdToPct: number;
-  /** @minimum 1000 */
-  minLiquidationUsd: number;
   watchPrice: boolean;
-  watchLiquidations: boolean;
   telegramAlertsEnabled: boolean;
   updatedAt: Date;
 }

@@ -118,7 +118,6 @@ export type AlertKind = typeof AlertKind[keyof typeof AlertKind];
 
 export const AlertKind = {
   price: 'price',
-  liquidation: 'liquidation',
 } as const;
 
 /**
@@ -148,10 +147,6 @@ export interface Alert {
   changePct?: number | null;
   /** @nullable */
   changePeriod: AlertChangePeriod;
-  /** @nullable */
-  notionalUsd?: number | null;
-  /** @nullable */
-  direction?: string | null;
   occurredAt: string;
   telegramSent: boolean;
 }
@@ -175,6 +170,7 @@ export const AlertSettingsRankLimit = {
   NUMBER_400: 400,
   NUMBER_500: 500,
   NUMBER_1000: 1000,
+  NUMBER_2000: 2000,
 } as const;
 
 export type AlertSettingsChangePeriod = typeof AlertSettingsChangePeriod[keyof typeof AlertSettingsChangePeriod];
@@ -201,10 +197,7 @@ export interface AlertSettings {
      * @maximum 100
      */
   changeThresholdToPct: number;
-  /** @minimum 1000 */
-  minLiquidationUsd: number;
   watchPrice: boolean;
-  watchLiquidations: boolean;
   telegramAlertsEnabled: boolean;
   updatedAt: string;
 }
@@ -219,6 +212,7 @@ export const AlertSettingsInputRankLimit = {
   NUMBER_400: 400,
   NUMBER_500: 500,
   NUMBER_1000: 1000,
+  NUMBER_2000: 2000,
 } as const;
 
 export type AlertSettingsInputChangePeriod = typeof AlertSettingsInputChangePeriod[keyof typeof AlertSettingsInputChangePeriod];
@@ -245,10 +239,7 @@ export interface AlertSettingsInput {
      * @maximum 100
      */
   changeThresholdToPct: number;
-  /** @minimum 1000 */
-  minLiquidationUsd: number;
   watchPrice: boolean;
-  watchLiquidations: boolean;
   telegramAlertsEnabled: boolean;
 }
 

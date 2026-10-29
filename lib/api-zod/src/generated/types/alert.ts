@@ -21,10 +21,6 @@ export interface Alert {
   changePct?: number | null;
   /** @nullable */
   changePeriod: AlertChangePeriod;
-  /** @nullable */
-  notionalUsd?: number | null;
-  /** @nullable */
-  direction?: string | null;
   occurredAt: Date;
   telegramSent: boolean;
 }

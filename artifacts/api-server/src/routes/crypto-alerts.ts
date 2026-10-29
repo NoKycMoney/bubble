@@ -36,7 +36,7 @@ const router: IRouter = Router();
 async function ensureSettings(userId: string) {
   await db
     .insert(alertSettingsTable)
-    .values({ telegramUserId: userId })
+    .values({ telegramUserId: userId, watchLiquidations: false })
     .onConflictDoNothing();
   const [settings] = await db
     .select()
@@ -164,12 +164,13 @@ router.put("/settings", async (req, res): Promise<void> => {
     return;
   }
 
+  const settingsInput = { ...input.data, watchLiquidations: false };
   const [settings] = await db
     .insert(alertSettingsTable)
-    .values({ telegramUserId: userId, ...input.data })
+    .values({ telegramUserId: userId, ...settingsInput })
     .onConflictDoUpdate({
       target: alertSettingsTable.telegramUserId,
-      set: { ...input.data, updatedAt: new Date() },
+      set: { ...settingsInput, updatedAt: new Date() },
     })
     .returning();
 
@@ -191,7 +192,12 @@ router.get("/alerts", async (req, res): Promise<void> => {
   const alerts = await db
     .select()
     .from(cryptoAlertsTable)
-    .where(eq(cryptoAlertsTable.telegramUserId, userId))
+    .where(
+      and(
+        eq(cryptoAlertsTable.telegramUserId, userId),
+        eq(cryptoAlertsTable.kind, "price"),
+      ),
+    )
     .orderBy(desc(cryptoAlertsTable.occurredAt))
     .limit(params.data.limit ?? 50);
   res.json(ListAlertsResponse.parse(alerts));
@@ -215,6 +221,7 @@ router.get("/alerts/dashboard", async (req, res): Promise<void> => {
     .where(
       and(
         eq(cryptoAlertsTable.telegramUserId, userId),
+        eq(cryptoAlertsTable.kind, "price"),
         gte(cryptoAlertsTable.occurredAt, midnightUtc),
       ),
     );
@@ -228,8 +235,7 @@ router.get("/alerts/dashboard", async (req, res): Promise<void> => {
   res.json(
     GetAlertsDashboardResponse.parse({
       marketCoins: snapshot.coins.length,
-      activeRules:
-        Number(settings.watchPrice) + Number(settings.watchLiquidations),
+      activeRules: Number(settings.watchPrice),
       alertsToday: todayCount?.value ?? 0,
       telegramConnected: Boolean(chat),
       bitcoinChangePct: bitcoin?.change24h ?? 0,

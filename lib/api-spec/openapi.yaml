@@ -262,15 +262,13 @@ components:
       required: [id, kind, symbol, name, changePeriod, occurredAt, telegramSent]
       properties:
         id: { type: string }
-        kind: { type: string, enum: [price, liquidation] }
+        kind: { type: string, enum: [price] }
         symbol: { type: string }
         name: { type: string }
         rank: { type: ["integer", "null"] }
         priceUsd: { type: ["number", "null"] }
         changePct: { type: ["number", "null"] }
         changePeriod: { type: ["string", "null"], enum: ["15m", "1h", "4h", "1d", "1w", null] }
-        notionalUsd: { type: ["number", "null"] }
-        direction: { type: ["string", "null"] }
         occurredAt: { type: string, format: date-time }
         telegramSent: { type: boolean }
     AlertsDashboard:
@@ -285,28 +283,24 @@ components:
         totalMarketCapUsd: { type: number }
     AlertSettings:
       type: object
-      required: [rankLimit, changePeriod, changeThresholdFromPct, changeThresholdToPct, minLiquidationUsd, watchPrice, watchLiquidations, telegramAlertsEnabled, updatedAt]
+      required: [rankLimit, changePeriod, changeThresholdFromPct, changeThresholdToPct, watchPrice, telegramAlertsEnabled, updatedAt]
       properties:
-        rankLimit: { type: integer, enum: [100, 200, 300, 400, 500, 1000] }
+        rankLimit: { type: integer, enum: [100, 200, 300, 400, 500, 1000, 2000] }
         changePeriod: { type: string, enum: ["15m", "1h", "4h", "1d", "1w"] }
         changeThresholdFromPct: { type: number, minimum: 0.1, maximum: 100 }
         changeThresholdToPct: { type: number, minimum: 0.1, maximum: 100 }
-        minLiquidationUsd: { type: number, minimum: 1000 }
         watchPrice: { type: boolean }
-        watchLiquidations: { type: boolean }
         telegramAlertsEnabled: { type: boolean }
         updatedAt: { type: string, format: date-time }
     AlertSettingsInput:
       type: object
-      required: [rankLimit, changePeriod, changeThresholdFromPct, changeThresholdToPct, minLiquidationUsd, watchPrice, watchLiquidations, telegramAlertsEnabled]
+      required: [rankLimit, changePeriod, changeThresholdFromPct, changeThresholdToPct, watchPrice, telegramAlertsEnabled]
       properties:
-        rankLimit: { type: integer, enum: [100, 200, 300, 400, 500, 1000] }
+        rankLimit: { type: integer, enum: [100, 200, 300, 400, 500, 1000, 2000] }
         changePeriod: { type: string, enum: ["15m", "1h", "4h", "1d", "1w"] }
         changeThresholdFromPct: { type: number, minimum: 0.1, maximum: 100 }
         changeThresholdToPct: { type: number, minimum: 0.1, maximum: 100 }
-        minLiquidationUsd: { type: number, minimum: 1000 }
         watchPrice: { type: boolean }
-        watchLiquidations: { type: boolean }
         telegramAlertsEnabled: { type: boolean }
     TelegramStatus:
       type: object
