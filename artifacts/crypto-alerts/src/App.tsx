@@ -833,6 +833,10 @@ function AppHome() {
               <div className="coin-table-wrap" role="region" aria-label={`Таблица активов. Период изменения: ${selectedTablePeriod.label}.`} tabIndex={0}><table className="coin-table"><thead><tr><th>АКТИВ</th><th>ЦЕНА</th><th>{selectedTablePeriod.column}</th><th className="cap-col"><span className="cap-heading-full">КАПИТАЛИЗАЦИЯ</span><span className="cap-heading-short">КАПИТАЛИЗ.</span></th></tr></thead><tbody>{tableCoins.map(coin => <tr key={`${coin.symbol}-${coin.rank}`} data-testid={`market-coin-${coin.symbol}-${coin.rank}`}><td><div className="asset-cell"><span className="rank mono">{coin.rank}</span><CoinMark image={coin.image} symbol={coin.symbol} /><span className="asset-title"><b>{coin.name}</b><small>{coin.symbol}</small></span></div></td><td className="mono price-cell">{currency(coin.priceUsd, false, language)}</td><td><Direction value={getChangeForPeriod(coin, sortPeriod, changesByPeriod)} language={language} /></td><td className="mono cap-cell">{coin.marketCapUsd > 0 ? currency(coin.marketCapUsd, true, language) : '—'}</td></tr>)}</tbody></table></div>}
             <div className="market-foot"><span><span className="live-dot" /> ДАННЫЕ РЫНКА</span><span>{market.data ? `${tableCoins.length} активов · ранг ${tableRankLabel}` : `Ранг ${tableRankLabel}`}</span></div>
           </section>
+          <section className="metrics-grid metrics-grid-dashboard rise-in" aria-label="Сводка рынка">
+            <Metric icon={<Coins size={16} />} label="Активов в радаре" value={market.data ? number(visibleMarketCoins.length, language) : '—'} extra={`ранг ${tableRankLabel}`} loading={market.isLoading} />
+            <Metric icon={<Bell size={16} />} label="Сигналов сегодня" value={dash ? number(dash.alertsToday, language) : '—'} extra="за календарный день UTC" loading={dashboard.isLoading} />
+          </section>
           <section className="panel feed-panel rise-in">
             <div className="section-heading feed-heading">
               <div><span className="section-kicker">ПОСЛЕДНИЕ СОБЫТИЯ</span><h2>Сигналы цены</h2></div>
@@ -895,10 +899,6 @@ function AppHome() {
             </div>}
           </section>
         </aside>
-      </section>
-      <section className="metrics-grid metrics-grid-compact rise-in" aria-label="Сводка рынка">
-        <Metric icon={<Coins size={16} />} label="Активов в радаре" value={market.data ? number(visibleMarketCoins.length, language) : '—'} extra={`ранг ${tableRankLabel}`} loading={market.isLoading} />
-        <Metric icon={<Bell size={16} />} label="Сигналов сегодня" value={dash ? number(dash.alertsToday, language) : '—'} extra="за календарный день UTC" loading={dashboard.isLoading} />
       </section>
       {dashboard.isError && <QueryError language={language} text="Не удалось загрузить сводку рынка." retry={() => void dashboard.refetch()} />}
       </div> : <div id="liquidations-dashboard" role="tabpanel" aria-labelledby="tab-liquidations">
