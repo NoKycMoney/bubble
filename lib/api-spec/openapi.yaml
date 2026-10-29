@@ -365,23 +365,25 @@ components:
         streamConnected: { type: boolean }
     LiquidationSettings:
       type: object
-      required: [period, rankLimit, minLargeUsd, autoThresholdEnabled, watchLiquidations, updatedAt]
+      required: [period, rankLimit, minLargeUsd, autoThresholdEnabled, watchLiquidations, deliveryFilter, updatedAt]
       properties:
         period: { type: string, enum: ["15m", "1h", "4h", "1d", "1w"] }
         rankLimit: { type: integer, enum: [10, 100, 200, 400, 500, 2000] }
         minLargeUsd: { type: number, minimum: 0, maximum: 1000000000000 }
         autoThresholdEnabled: { type: boolean }
         watchLiquidations: { type: boolean }
+        deliveryFilter: { type: string, enum: [all, large, small] }
         updatedAt: { type: string, format: date-time }
     LiquidationSettingsInput:
       type: object
-      required: [period, rankLimit, minLargeUsd, autoThresholdEnabled, watchLiquidations]
+      required: [period, rankLimit, minLargeUsd, autoThresholdEnabled, watchLiquidations, deliveryFilter]
       properties:
         period: { type: string, enum: ["15m", "1h", "4h", "1d", "1w"] }
         rankLimit: { type: integer, enum: [10, 100, 200, 400, 500, 2000] }
         minLargeUsd: { type: number, minimum: 0, maximum: 1000000000000 }
         autoThresholdEnabled: { type: boolean }
         watchLiquidations: { type: boolean }
+        deliveryFilter: { type: string, enum: [all, large, small] }
     AlertsDashboard:
       type: object
       required: [marketCoins, activeRules, alertsToday, telegramConnected, bitcoinChangePct, totalMarketCapUsd]

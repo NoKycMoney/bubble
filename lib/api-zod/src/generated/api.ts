@@ -180,6 +180,7 @@ export const GetLiquidationSettingsResponse = zod.object({
   "minLargeUsd": zod.number().min(getLiquidationSettingsResponseMinLargeUsdMin).max(getLiquidationSettingsResponseMinLargeUsdMax),
   "autoThresholdEnabled": zod.boolean(),
   "watchLiquidations": zod.boolean(),
+  "deliveryFilter": zod.enum(['all', 'large', 'small']),
   "updatedAt": zod.coerce.date()
 })
 
@@ -197,7 +198,8 @@ export const UpdateLiquidationSettingsBody = zod.object({
   "rankLimit": zod.union([zod.literal(10),zod.literal(100),zod.literal(200),zod.literal(400),zod.literal(500),zod.literal(2000)]),
   "minLargeUsd": zod.number().min(updateLiquidationSettingsBodyMinLargeUsdMin).max(updateLiquidationSettingsBodyMinLargeUsdMax),
   "autoThresholdEnabled": zod.boolean(),
-  "watchLiquidations": zod.boolean()
+  "watchLiquidations": zod.boolean(),
+  "deliveryFilter": zod.enum(['all', 'large', 'small'])
 })
 
 export const updateLiquidationSettingsResponseMinLargeUsdMin = 0;
@@ -211,6 +213,7 @@ export const UpdateLiquidationSettingsResponse = zod.object({
   "minLargeUsd": zod.number().min(updateLiquidationSettingsResponseMinLargeUsdMin).max(updateLiquidationSettingsResponseMinLargeUsdMax),
   "autoThresholdEnabled": zod.boolean(),
   "watchLiquidations": zod.boolean(),
+  "deliveryFilter": zod.enum(['all', 'large', 'small']),
   "updatedAt": zod.coerce.date()
 })
 

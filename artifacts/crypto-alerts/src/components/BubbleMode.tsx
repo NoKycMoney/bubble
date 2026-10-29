@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent } from 'react';
-import { ArrowDownRight, ArrowLeft, ArrowUpRight, ChevronDown, Clock3, RotateCcw, TrendingUp, X } from 'lucide-react';
+import { ArrowDownRight, ArrowLeft, ArrowUpRight, Check, ChevronDown, Clock3, X } from 'lucide-react';
 import {
   getGetMarketCoinHistoryQueryKey,
   getGetMarketCoinMovementsQueryKey,
@@ -30,11 +30,8 @@ type BubbleModeProps = {
   onRangeChange: (range: number) => void;
   onTopRankChange: (limit: TopRankLimit | null) => void;
   onPeriodChange: (period: MarketCoinHistoryPeriod) => void;
-  onSortModeChange: (sortMode: 'marketCap' | 'gainToLoss' | 'lossToGain') => void;
   onFeedFilterChange: (filter: 'all' | 'growth' | 'fall') => void;
-  onThresholdFromChange: (value: number) => void;
-  onThresholdToChange: (value: number) => void;
-  onResetPriceFilter: () => void;
+  onThresholdsApply: (fromPct: number, toPct: number) => void;
   onClose: () => void;
 };
 
@@ -116,11 +113,8 @@ function BubbleMode({
   onRangeChange,
   onTopRankChange,
   onPeriodChange,
-  onSortModeChange,
   onFeedFilterChange,
-  onThresholdFromChange,
-  onThresholdToChange,
-  onResetPriceFilter,
+  onThresholdsApply,
   onClose,
 }: BubbleModeProps) {
   const rankBounds = topRankLimit === null ? getRankRangeBounds(range) : { start: 1, end: topRankLimit };
@@ -131,6 +125,13 @@ function BubbleMode({
   );
   const [selected, setSelected] = useState<MarketCoin | null>(null);
   const [rangeMenuOpen, setRangeMenuOpen] = useState(false);
+  const [thresholdDraftFrom, setThresholdDraftFrom] = useState(changeThresholdFromPct);
+  const [thresholdDraftTo, setThresholdDraftTo] = useState(changeThresholdToPct);
+  const [appliedThresholds, setAppliedThresholds] = useState<{ from: number; to: number } | null>(
+    () => sortMode === 'marketCap'
+      ? null
+      : { from: changeThresholdFromPct, to: changeThresholdToPct },
+  );
   const [positions, setPositions] = useState<Record<number, BubblePosition>>({});
   const [fieldSize, setFieldSize] = useState({ width: 0, height: 0 });
   const [draggingRank, setDraggingRank] = useState<number | null>(null);
@@ -140,6 +141,29 @@ function BubbleMode({
   const rangeMenuRef = useRef<HTMLDivElement>(null);
   const dragRef = useRef<DragState | null>(null);
   const suppressClickUntilRef = useRef(0);
+  const appliedPeriodRef = useRef(period);
+  const parentThresholdsRef = useRef({
+    from: changeThresholdFromPct,
+    to: changeThresholdToPct,
+  });
+
+  useEffect(() => {
+    const periodChanged = appliedPeriodRef.current !== period;
+    const thresholdsChanged =
+      parentThresholdsRef.current.from !== changeThresholdFromPct ||
+      parentThresholdsRef.current.to !== changeThresholdToPct;
+    if (!periodChanged && !thresholdsChanged) return;
+    appliedPeriodRef.current = period;
+    parentThresholdsRef.current = {
+      from: changeThresholdFromPct,
+      to: changeThresholdToPct,
+    };
+    setThresholdDraftFrom(changeThresholdFromPct);
+    setThresholdDraftTo(changeThresholdToPct);
+    setAppliedThresholds(periodChanged && sortMode === 'marketCap'
+      ? null
+      : { from: changeThresholdFromPct, to: changeThresholdToPct });
+  }, [changeThresholdFromPct, changeThresholdToPct, period, sortMode]);
 
   const movementParams: GetMarketCoinMovementsParams = {
     range: (topRankLimit === null ? marketQueryRange(range) : 1000) as GetMarketCoinMovementsParams['range'],
@@ -161,16 +185,15 @@ function BubbleMode({
       const change = coin.changePct;
       if (feedFilter === 'growth' && (change == null || change <= 0)) return false;
       if (feedFilter === 'fall' && (change == null || change >= 0)) return false;
-      if (sortMode !== 'marketCap') {
+      if (appliedThresholds) {
         if (change == null) return false;
         const magnitude = Math.abs(change);
-        if (magnitude < changeThresholdFromPct || magnitude > changeThresholdToPct) return false;
+        if (magnitude < appliedThresholds.from || magnitude > appliedThresholds.to) return false;
       }
       return true;
     });
   }, [
-    changeThresholdFromPct,
-    changeThresholdToPct,
+    appliedThresholds,
     feedFilter,
     movementQuery.data?.coins,
     period,
@@ -192,8 +215,8 @@ function BubbleMode({
     const cellWidth = width / columns;
     const cellHeight = height / rows;
     const cellSize = Math.min(cellWidth, cellHeight);
-    const maximumDiameter = Math.max(7, Math.min(cellSize * 1.45, Math.min(width, height) * 0.32));
-    const minimumDiameter = Math.max(12, maximumDiameter * 0.42);
+    const maximumDiameter = Math.max(24, Math.min(cellSize * 1.65, Math.min(width, height) * 0.36));
+    const minimumDiameter = Math.min(maximumDiameter, count > 200 ? 26 : 34);
     const maximumChange = Math.max(
       ...visibleCoins.map(coin => Math.abs(coin.changePct ?? 0)),
       0,
@@ -549,17 +572,6 @@ function BubbleMode({
     : undefined;
   const unsupported = errorStatus === 404;
   const movementPeriodLabel = PERIODS.find(item => item.value === period)?.label ?? 'выбранный период';
-  const nextSortMode = sortMode === 'marketCap'
-    ? 'gainToLoss'
-    : sortMode === 'gainToLoss'
-      ? 'lossToGain'
-      : 'marketCap';
-  const sortActionLabel = sortMode === 'marketCap'
-    ? 'Сначала рост, затем падение'
-    : sortMode === 'gainToLoss'
-      ? 'Сначала падение, затем рост'
-      : 'Вернуться к сортировке по капитализации';
-
   return <LocalizedTree language={language}><section className="bubble-mode" aria-label="Режим карты рынка" role="dialog" aria-modal="true">
       <header className="bubble-topbar">
         <div className="bubble-brand">
@@ -639,14 +651,26 @@ function BubbleMode({
                 <button className={`bubble-direction-button growth${feedFilter === 'growth' ? ' active' : ''}`} type="button" aria-pressed={feedFilter === 'growth'} onClick={() => onFeedFilterChange('growth')}><ArrowUpRight size={13} />Рост</button>
                 <button className={`bubble-direction-button fall${feedFilter === 'fall' ? ' active' : ''}`} type="button" aria-pressed={feedFilter === 'fall'} onClick={() => onFeedFilterChange('fall')}><ArrowDownRight size={13} />Падение</button>
               </div>
-              <button className={`bubble-change-sort${sortMode !== 'marketCap' ? ' active' : ''}`} type="button" aria-pressed={sortMode !== 'marketCap'} aria-label={sortActionLabel} title={sortActionLabel} onClick={() => onSortModeChange(nextSortMode)}>
-                <TrendingUp size={14} className={sortMode === 'lossToGain' ? 'is-reversed' : ''} /><span>Изменения</span>
-              </button>
             </div>
             <div className="bubble-threshold-row">
-              <label className="bubble-threshold-field"><span>От</span><div><input aria-label="Изменение цены от" type="number" min="0" max="100" step="0.1" value={changeThresholdFromPct} onChange={event => onThresholdFromChange(Number(withoutLeadingZeros(event.currentTarget.value)) || 0)} /><b>%</b></div></label>
-              <label className="bubble-threshold-field"><span>До</span><div><input aria-label="Изменение цены до" type="number" min="0.1" max="100" step="0.1" value={changeThresholdToPct} onChange={event => onThresholdToChange(Number(withoutLeadingZeros(event.currentTarget.value)) || 0)} /><b>%</b></div></label>
-              <button className="bubble-filter-reset" type="button" title="Сбросить только значения «От» и «До»" onClick={onResetPriceFilter}><RotateCcw size={13} /><span>Сброс</span></button>
+              <label className="bubble-threshold-field"><span>От</span><div><input aria-label="Изменение цены от" type="number" min="0" max="100" step="0.1" value={thresholdDraftFrom} onChange={event => { const input = event.currentTarget; const normalized = withoutLeadingZeros(input.value); if (normalized !== input.value) input.value = normalized; setThresholdDraftFrom(Number(normalized) || 0); }} /><b>%</b></div></label>
+              <label className="bubble-threshold-field"><span>До</span><div><input aria-label="Изменение цены до" type="number" min="0.1" max="100" step="0.1" value={thresholdDraftTo} onChange={event => { const input = event.currentTarget; const normalized = withoutLeadingZeros(input.value); if (normalized !== input.value) input.value = normalized; setThresholdDraftTo(Number(normalized) || 0); }} /><b>%</b></div></label>
+              <button
+                className="bubble-filter-apply"
+                type="button"
+                title="Применить диапазон изменений"
+                onClick={() => {
+                  const from = Math.max(0, Math.min(100, Math.min(thresholdDraftFrom, thresholdDraftTo)));
+                  const to = Math.max(from, Math.min(100, Math.max(thresholdDraftFrom, thresholdDraftTo)));
+                  setThresholdDraftFrom(from);
+                  setThresholdDraftTo(to);
+                  setAppliedThresholds({ from, to });
+                  onThresholdsApply(from, to);
+                }}
+                data-testid="button-apply-bubble-filter"
+              >
+                <Check size={13} /><span>Применить</span>
+              </button>
             </div>
           </div>
           <div className="bubble-map-meta">
@@ -684,8 +708,8 @@ function BubbleMode({
                   const change = coin.changePct;
                   const positive = change !== null && change >= 0;
                   const neutral = change === null;
-                  const compact = size < 34;
-                  const dot = size < 20;
+                  const compact = size < 44;
+                  const dot = size < 22;
                   const label = change === null ? 'нет данных' : signedPercent(change, language);
                   const motionStyle = {
                     left: x,
@@ -738,10 +762,6 @@ function BubbleMode({
               </div>
             </div>
           )}
-          <footer className="bubble-map-footer">
-            <span className="bubble-map-legend"><i className="legend-up" /> Рост <i className="legend-down" /> Падение <i className="legend-neutral" /> Нет данных</span>
-            <span>ПЕРИОД · {period === '1d' ? '24 Ч' : period === '1w' ? '7 ДН' : period.toUpperCase()}</span>
-          </footer>
           <nav className="bubble-periods bubble-map-periods" aria-label="Период изменения на карте">
             {PERIODS.map(item => (
               <button

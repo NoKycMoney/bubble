@@ -639,11 +639,8 @@ function AppHome() {
       }}
       onTopRankChange={setTopRankLimit}
       onPeriodChange={selectChangePeriod}
-      onSortModeChange={selectSortMode}
       onFeedFilterChange={selectFeedFilter}
-      onThresholdFromChange={value => updatePeriodThreshold(sortPeriod, 'fromPct', value)}
-      onThresholdToChange={value => updatePeriodThreshold(sortPeriod, 'toPct', value)}
-      onResetPriceFilter={() => resetPriceChangeFilter(sortPeriod)}
+      onThresholdsApply={(fromPct, toPct) => setPeriodThresholds(sortPeriod, { fromPct, toPct })}
       onClose={() => setBubbleMode(false)}
     />}
     <header className="topbar">
@@ -816,7 +813,7 @@ function AppHome() {
                 <div className="rank-info-card" id="rank-range-info" role="note" aria-label="Ранговые фильтры">
                   <strong>Ранговые фильтры</strong>
                   <strong>Накопительные ТОПы</strong>
-                  <p>Кнопка 100 — ранги 1–100; ТОП-200 — 1–200; ТОП-300 — 1–300; ТОП-400 — 1–400; ТОП-500 — 1–500.</p>
+                  <p>ТОП-100 — ранги 1–100; ТОП-200 — 1–200; ТОП-300 — 1–300; ТОП-400 — 1–400; ТОП-500 — 1–500.</p>
                   <strong>Диапазоны ранга</strong>
                   <p>Все — весь список; 100 — 1–100; 200 — 101–200; 300 — 201–300; 400 — 301–400; 500+ — 401 и выше. В Bubble те же фильтры.</p>
                 </div>
@@ -841,7 +838,6 @@ function AppHome() {
             <div className="section-heading feed-heading">
               <div><span className="section-kicker">ПОСЛЕДНИЕ СОБЫТИЯ</span><h2>Сигналы цены</h2></div>
               <div className="feed-heading-side">
-                <span className="feed-count mono">{alerts.data ? `${priceAlerts.length.toString().padStart(2, '0')}` : '—'} <small>ЗАПИСЕЙ</small></span>
                 <div className="feed-history-setting">
                   <span className="feed-history-copy"><span>Сохранить историю</span><small>за 24 часа</small></span>
                   <button
@@ -858,6 +854,7 @@ function AppHome() {
                     <span />
                   </button>
                 </div>
+                <span className="feed-count mono">{alerts.data ? `${priceAlerts.length.toString().padStart(2, '0')}` : '—'} <small>ЗАПИСЕЙ</small></span>
               </div>
             </div>
             <div className="feed-sort-controls" role="group" aria-label="Фильтр сигналов и направление отправки в Telegram">

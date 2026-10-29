@@ -16,7 +16,7 @@ import {
 } from "./liquidation-thresholds";
 import { sendTelegramText } from "./telegram";
 
-const STREAM_URL = "wss://fstream.binance.com/ws/!forceOrder@arr";
+const STREAM_URL = "wss://fstream.binance.com/market/ws/!forceOrder@arr";
 const EVENT_RETENTION_MS = 8 * 24 * 60 * 60_000;
 const RANK_REFRESH_MS = 90_000;
 
@@ -35,6 +35,7 @@ type ForceOrder = {
 type ForceOrderMessage = {
   e?: string;
   E?: number;
+  st?: number;
   o?: ForceOrder;
 };
 
@@ -88,13 +89,14 @@ function formatTelegramLiquidation(event: {
   thresholdSource: "auto" | "manual" | "manual-fallback";
 }): string {
   const sideLabel = event.side === "long" ? "Лонги" : "Шорты";
+  const sizeLabel = event.notionalUsd >= event.thresholdUsd ? "Крупная" : "Небольшая";
   const time = new Intl.DateTimeFormat("ru-RU", {
     hour: "2-digit",
     minute: "2-digit",
     timeZone: "UTC",
   }).format(event.occurredAt);
   return [
-    `Крупная ликвидация · ${event.symbol}`,
+    `${sizeLabel} ликвидация · ${event.symbol}`,
     `${event.name} · ранг #${event.rank}`,
     `Ликвидация: ${sideLabel}`,
     `Объём: ${formatUsd(event.notionalUsd)}`,
@@ -127,6 +129,7 @@ async function sendLiquidationAlerts(event: {
       rankLimit: liquidationSettingsTable.rankLimit,
       minLargeUsd: liquidationSettingsTable.minLargeUsd,
       autoThresholdEnabled: liquidationSettingsTable.autoThresholdEnabled,
+      deliveryFilter: liquidationSettingsTable.deliveryFilter,
       chatId: telegramChatsTable.chatId,
     })
     .from(liquidationSettingsTable)
@@ -157,11 +160,11 @@ async function sendLiquidationAlerts(event: {
       recipient.minLargeUsd,
       thresholdStats,
     );
-    if (
-      event.rank < bounds.start ||
-      event.rank > bounds.end ||
-      event.notionalUsd < threshold.thresholdUsd
-    ) {
+    const isLarge = event.notionalUsd >= threshold.thresholdUsd;
+    const sizeDoesNotMatch =
+      (recipient.deliveryFilter === "large" && !isLarge) ||
+      (recipient.deliveryFilter === "small" && isLarge);
+    if (event.rank < bounds.start || event.rank > bounds.end || sizeDoesNotMatch) {
       continue;
     }
 
@@ -221,7 +224,12 @@ async function handleForceOrder(messageText: string): Promise<void> {
   }
 
   const order = payload.o;
-  if (payload.e !== "forceOrder" || !order || order.X !== "FILLED") return;
+  if (
+    payload.e !== "forceOrder" ||
+    !order ||
+    order.X !== "FILLED" ||
+    (payload.st !== undefined && payload.st !== 1)
+  ) return;
   const asset = rankedAssets.get(order.s);
   if (!asset) return;
 

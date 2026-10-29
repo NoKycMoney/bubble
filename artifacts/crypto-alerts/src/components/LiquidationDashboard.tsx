@@ -37,6 +37,7 @@ type SettingsDraft = Pick<
   | "minLargeUsd"
   | "autoThresholdEnabled"
   | "watchLiquidations"
+  | "deliveryFilter"
 >;
 type EventFilter = "all" | "large" | "small";
 type SaveState = "saved" | "pending" | "saving" | "error";
@@ -47,6 +48,7 @@ const DEFAULT_SETTINGS: SettingsDraft = {
   minLargeUsd: 1_000_000,
   autoThresholdEnabled: true,
   watchLiquidations: false,
+  deliveryFilter: "large",
 };
 
 function settingsDraft(settings: LiquidationSettings): SettingsDraft {
@@ -56,6 +58,7 @@ function settingsDraft(settings: LiquidationSettings): SettingsDraft {
     minLargeUsd: settings.minLargeUsd,
     autoThresholdEnabled: settings.autoThresholdEnabled,
     watchLiquidations: settings.watchLiquidations,
+    deliveryFilter: settings.deliveryFilter,
   };
 }
 
@@ -352,10 +355,10 @@ export default function LiquidationDashboard({ language }: { language: AppLangua
           <div>
             <div className="liquidation-delivery-heading">
               <Send size={15} aria-hidden="true" />
-              <strong>Отправка</strong>
+              <strong>Ликвидации для отправки</strong>
             </div>
             <p>
-              Крупные ликвидации отправляются в Telegram, когда включены оба переключателя отправки.
+              Выберите тип событий. Отправка работает, когда включены оба переключателя.
             </p>
           </div>
           <button
@@ -363,11 +366,44 @@ export default function LiquidationDashboard({ language }: { language: AppLangua
             className={`switch ${draft.watchLiquidations ? "on" : ""}`}
             role="switch"
             aria-checked={draft.watchLiquidations}
-            aria-label="Отправлять крупные ликвидации в Telegram"
+            aria-label="Отправлять ликвидации в Telegram"
             onClick={() => updateDraft("watchLiquidations", !draft.watchLiquidations)}
             data-testid="toggle-liquidation-watch"
           >
             <span />
+          </button>
+        </div>
+        <div
+          className="liquidation-kind-filters liquidation-delivery-filters"
+          role="group"
+          aria-label="Какие ликвидации отправлять в Telegram"
+        >
+          <button
+            type="button"
+            className={`all${draft.deliveryFilter === "all" ? " active" : ""}`}
+            aria-pressed={draft.deliveryFilter === "all"}
+            onClick={() => updateDraft("deliveryFilter", "all")}
+            data-testid="button-liquidation-delivery-all"
+          >
+            Все
+          </button>
+          <button
+            type="button"
+            className={`large${draft.deliveryFilter === "large" ? " active" : ""}`}
+            aria-pressed={draft.deliveryFilter === "large"}
+            onClick={() => updateDraft("deliveryFilter", "large")}
+            data-testid="button-liquidation-delivery-large"
+          >
+            Крупные
+          </button>
+          <button
+            type="button"
+            className={`small${draft.deliveryFilter === "small" ? " active" : ""}`}
+            aria-pressed={draft.deliveryFilter === "small"}
+            onClick={() => updateDraft("deliveryFilter", "small")}
+            data-testid="button-liquidation-delivery-small"
+          >
+            Небольшие
           </button>
         </div>
         <button

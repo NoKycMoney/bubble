@@ -11,6 +11,8 @@ import {
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod/v4";
 
+export type LiquidationDeliveryFilter = "all" | "large" | "small";
+
 export const liquidationSettingsTable = pgTable("crypto_liquidation_settings", {
   telegramUserId: text("telegram_user_id").primaryKey(),
   period: text("period").notNull().default("1d"),
@@ -18,6 +20,10 @@ export const liquidationSettingsTable = pgTable("crypto_liquidation_settings", {
   minLargeUsd: real("min_large_usd").notNull().default(1_000_000),
   autoThresholdEnabled: boolean("auto_threshold_enabled").notNull().default(true),
   watchLiquidations: boolean("watch_liquidations").notNull().default(false),
+  deliveryFilter: text("delivery_filter")
+    .$type<LiquidationDeliveryFilter>()
+    .notNull()
+    .default("large"),
   updatedAt: timestamp("updated_at", { withTimezone: true })
     .notNull()
     .defaultNow()
