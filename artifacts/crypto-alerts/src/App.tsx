@@ -783,7 +783,7 @@ function AppHome() {
                   <span>Режим Bubble</span>
                 </button>
                 <div className={`market-telegram-control${draft.telegramAlertsEnabled ? ' running' : ''}`}>
-                  <span className="market-telegram-label"><Send size={11} />Telegram</span>
+                  <span className="market-telegram-label"><Send size={11} />Отправка</span>
                   <button
                     className={`switch market-alert-switch${draft.telegramAlertsEnabled ? ' on' : ''}`}
                     type="button"

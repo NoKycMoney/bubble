@@ -1739,6 +1739,8 @@ body { background:#050806; }
   border-bottom:1px solid rgba(79,140,101,.2);
 }
 .liquidation-watch-row > div { min-width:0; }
+.liquidation-delivery-heading { display:flex;align-items:center;gap:7px; }
+.liquidation-delivery-heading svg { flex:none;color:#53f19e; }
 .liquidation-watch-row strong { color:#e6f4ea;font-size:14px; }
 .liquidation-watch-row p {
   margin:5px 0 0;

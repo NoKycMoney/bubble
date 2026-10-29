@@ -6,6 +6,7 @@ import {
   ArrowUpRight,
   ChevronRight,
   Clock3,
+  Send,
 } from "lucide-react";
 import type {
   LiquidationEvent,
@@ -349,9 +350,12 @@ export default function LiquidationDashboard({ language }: { language: AppLangua
 
         <div className="liquidation-watch-row">
           <div>
-            <strong>Отправлять крупные ликвидации в Telegram</strong>
+            <div className="liquidation-delivery-heading">
+              <Send size={15} aria-hidden="true" />
+              <strong>Отправка</strong>
+            </div>
             <p>
-              События остаются в приложении; отправка работает только при активном «Старт».
+              Крупные ликвидации отправляются в Telegram, когда включены оба переключателя отправки.
             </p>
           </div>
           <button
