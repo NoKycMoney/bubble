@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { QueryClient, QueryClientProvider, useQueryClient } from '@tanstack/react-query';
-import { Activity, ArrowDownRight, ArrowUpRight, Bell, Check, ChevronDown, CircleAlert, Clock3, Coins, Play, RotateCcw, Send, ShieldCheck, Square, TrendingUp, UserRound } from 'lucide-react';
+import { Activity, ArrowDownRight, ArrowUpRight, Bell, Check, ChevronDown, CircleAlert, Clock3, Coins, Play, RotateCcw, Send, ShieldCheck, Square, TrendingUp, UserRound, X } from 'lucide-react';
 import { Alert, AlertSettings } from '@workspace/api-client-react';
 import type { GetMarketCoinMovementsParams, MarketCoin } from '@workspace/api-client-react';
 import BubbleMode from '@/components/BubbleMode';
@@ -181,6 +181,7 @@ function AppHome() {
   const [draft, setDraft] = useState<AlertSettings>(blankSettings);
   const [savedNotice, setSavedNotice] = useState(false);
   const [bubbleMode, setBubbleMode] = useState(false);
+  const [telegramProfileOpen, setTelegramProfileOpen] = useState(false);
   const [sortMode, setSortMode] = useState<ChangeSortMode>('marketCap');
   const [sortPeriod, setSortPeriod] = useState<TablePeriod>('1d');
   const [feedFilter, setFeedFilter] = useState<'all' | 'growth' | 'fall'>('all');
@@ -191,6 +192,8 @@ function AppHome() {
   const skipAutoSaveOnce = useRef(false);
   const failedAutoSaveRef = useRef<string | null>(null);
   const closeSaveFingerprintRef = useRef<string | null>(null);
+  const telegramProfileButtonRef = useRef<HTMLButtonElement | null>(null);
+  const telegramProfileCloseRef = useRef<HTMLButtonElement | null>(null);
   draftRef.current = draft;
   const marketRange = marketQueryRange(range);
   const market = useGetMarketCoins({ range: marketRange }, { query: { refetchInterval: 30_000 } });
@@ -230,6 +233,32 @@ function AppHome() {
   const health = useHealthCheck({ query: { refetchInterval: 30_000 } });
   const updateSettings = useUpdateAlertSettings();
   const connected = telegram.data?.connected ?? dashboard.data?.telegramConnected ?? false;
+
+  useEffect(() => {
+    if (!telegramProfileOpen) return;
+    const previouslyFocused = document.activeElement instanceof HTMLElement
+      ? document.activeElement
+      : null;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    telegramProfileCloseRef.current?.focus();
+
+    const handleProfileKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        setTelegramProfileOpen(false);
+      } else if (event.key === 'Tab') {
+        event.preventDefault();
+        telegramProfileCloseRef.current?.focus();
+      }
+    };
+    document.addEventListener('keydown', handleProfileKeyDown);
+    return () => {
+      document.removeEventListener('keydown', handleProfileKeyDown);
+      document.body.style.overflow = previousOverflow;
+      if (previouslyFocused?.isConnected) previouslyFocused.focus();
+    };
+  }, [telegramProfileOpen]);
 
   useEffect(() => {
     if (visitorTracked.current) return;
@@ -543,7 +572,7 @@ function AppHome() {
   const telegramProfile = telegram.data?.userProfile;
   const telegramDisplayName = telegramProfile
     ? [telegramProfile.firstName, telegramProfile.lastName].filter(Boolean).join(' ')
-    : 'Telegram';
+    : 'Пользователь Telegram';
   const telegramHandle = telegramProfile?.username
     ? `@${telegramProfile.username}`
     : telegramProfile
@@ -586,21 +615,78 @@ function AppHome() {
           <UserRound size={17} aria-hidden="true" />
           <span>{visitorCountLabel}</span>
         </div>
-        <div
+        <button
+          ref={telegramProfileButtonRef}
           className="telegram-user-badge"
           title={`${telegramDisplayName}${telegramProfile?.username ? ` · @${telegramProfile.username}` : ''}`}
           aria-label={`Пользователь Telegram: ${telegramDisplayName}${telegramProfile?.username ? `, @${telegramProfile.username}` : ''}`}
+          aria-haspopup="dialog"
+          aria-expanded={telegramProfileOpen}
           data-testid="telegram-user-profile"
+          type="button"
+          onClick={() => setTelegramProfileOpen(true)}
         >
-          <span className="telegram-user-copy"><strong>{telegramDisplayName}</strong><small>{telegramHandle}</small></span>
           <TelegramAvatar photoUrl={telegramProfile?.photoUrl ?? null} />
-        </div>
-        <div className={`connection-pill ${connected ? 'online' : 'offline'}`} data-testid="status-telegram">
-          <span className="status-dot" /><span className="connection-label">{telegram.isLoading ? 'Проверяем Telegram' : connected ? `Telegram${telegram.data?.botUsername ? ` · @${telegram.data.botUsername}` : ' подключён'}` : 'Telegram не подключён'}</span>
+        </button>
+        <div
+          className={`connection-pill ${connected ? 'online' : 'offline'}`}
+          data-testid="status-telegram"
+          role="status"
+          aria-label={connected ? 'Telegram подключён' : 'Telegram не подключён'}
+          title={connected ? 'Telegram подключён' : 'Telegram не подключён'}
+        >
+          <span className="status-dot" />
         </div>
         <span className={`api-health ${health.isError ? 'health-error' : ''}`} title={health.isError ? 'Сервер недоступен' : 'Статус API'}><span />{health.isLoading ? 'связь…' : health.isError ? 'нет связи' : 'система активна'}</span>
       </div>
     </header>
+    {telegramProfileOpen && <div
+      className="telegram-profile-backdrop"
+      data-testid="telegram-profile-backdrop"
+      onMouseDown={event => {
+        if (event.target === event.currentTarget) setTelegramProfileOpen(false);
+      }}
+    >
+      <section
+        className="telegram-profile-dialog"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="telegram-profile-title"
+        data-testid="telegram-profile-dialog"
+      >
+        <button
+          ref={telegramProfileCloseRef}
+          className="telegram-profile-close"
+          type="button"
+          aria-label="Закрыть профиль"
+          onClick={() => setTelegramProfileOpen(false)}
+        >
+          <X size={21} aria-hidden="true" />
+        </button>
+        <div className="telegram-profile-summary">
+          <TelegramAvatar photoUrl={telegramProfile?.photoUrl ?? null} />
+          <div className="telegram-profile-copy">
+            <span className="telegram-profile-eyebrow">TELEGRAM</span>
+            <h2 id="telegram-profile-title">{telegramDisplayName}</h2>
+            <p>{telegramHandle}</p>
+          </div>
+        </div>
+        <div className="telegram-link-heading">
+          <h3>Привязки аккаунта</h3>
+          <span>{connected ? '1 из 1' : '0 из 1'}</span>
+        </div>
+        <div className={`telegram-link-card ${connected ? 'is-connected' : 'is-disconnected'}`}>
+          <span className="telegram-link-icon"><Send size={24} aria-hidden="true" /></span>
+          <div className="telegram-link-copy">
+            <strong>Telegram</strong>
+            <span>{connected ? '✓ Привязан' : 'Не подключён'}</span>
+          </div>
+          <span className="telegram-link-check" aria-label={connected ? 'Аккаунт привязан' : 'Аккаунт не привязан'}>
+            {connected ? <Check size={20} aria-hidden="true" /> : <CircleAlert size={20} aria-hidden="true" />}
+          </span>
+        </div>
+      </section>
+    </div>}
     <main className="main-wrap">
       <section className="content-grid">
         <div className="market-column">

@@ -1362,3 +1362,195 @@ body { background:#050806; }
     inset: -1px;
   }
 }
+
+.telegram-user-badge {
+  display:grid;
+  width:42px;
+  height:42px;
+  place-items:center;
+  flex:none;
+  padding:2px;
+  border:0;
+  border-radius:50%;
+  background:transparent;
+  cursor:pointer;
+  transition:transform .18s ease,filter .18s ease;
+}
+.telegram-user-badge:hover { transform:translateY(-1px);filter:brightness(1.12); }
+.telegram-user-badge:focus-visible,.telegram-profile-close:focus-visible {
+  outline:2px solid #36f394;
+  outline-offset:3px;
+}
+.connection-pill {
+  display:grid;
+  width:38px;
+  height:38px;
+  flex:none;
+  place-items:center;
+  padding:0;
+  border-radius:50%;
+}
+.connection-pill .status-dot { width:9px;height:9px; }
+.telegram-profile-backdrop {
+  position:fixed;
+  z-index:100;
+  inset:0;
+  display:grid;
+  place-items:center;
+  padding:20px;
+  background:rgba(0,7,4,.76);
+  backdrop-filter:blur(9px);
+  -webkit-backdrop-filter:blur(9px);
+}
+.telegram-profile-dialog {
+  position:relative;
+  width:min(620px,100%);
+  max-height:calc(100dvh - 40px);
+  overflow:auto;
+  padding:24px;
+  border:1px solid rgba(117,176,79,.34);
+  border-radius:28px;
+  background:linear-gradient(145deg,#122729 0%,#112323 48%,#0c1711 100%);
+  box-shadow:0 26px 90px rgba(0,0,0,.56),0 0 40px rgba(44,220,127,.06);
+  color:#effff5;
+}
+.telegram-profile-close {
+  position:absolute;
+  z-index:1;
+  top:13px;
+  right:13px;
+  display:grid;
+  width:42px;
+  height:42px;
+  place-items:center;
+  border:1px solid rgba(129,189,70,.56);
+  border-radius:50%;
+  color:#c9d6ca;
+  background:rgba(6,18,11,.74);
+  cursor:pointer;
+}
+.telegram-profile-summary {
+  display:flex;
+  min-height:148px;
+  align-items:center;
+  gap:20px;
+  padding:22px 26px;
+  border:1px solid rgba(132,179,66,.38);
+  border-radius:24px;
+  background:linear-gradient(115deg,rgba(57,91,58,.32),rgba(27,51,53,.72) 54%,rgba(28,42,42,.82));
+}
+.telegram-profile-summary .telegram-user-avatar {
+  width:92px;
+  height:92px;
+  border-width:2px;
+  border-color:#a6ed4e;
+  color:#a6ed4e;
+  background:rgba(48,76,43,.56);
+}
+.telegram-profile-copy { min-width:0;padding-right:35px; }
+.telegram-profile-eyebrow {
+  display:block;
+  margin-bottom:9px;
+  color:#a5ef55;
+  font:600 12px var(--app-font-mono);
+  letter-spacing:.22em;
+}
+.telegram-profile-copy h2 {
+  overflow:hidden;
+  margin:0;
+  color:#f3fff7;
+  font-size:clamp(20px,4vw,30px);
+  font-weight:700;
+  letter-spacing:-.035em;
+  text-overflow:ellipsis;
+  white-space:nowrap;
+}
+.telegram-profile-copy p {
+  overflow:hidden;
+  margin:7px 0 0;
+  color:#a7b5aa;
+  font-size:clamp(14px,3vw,20px);
+  text-overflow:ellipsis;
+  white-space:nowrap;
+}
+.telegram-link-heading {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:12px;
+  margin:28px 0 18px;
+}
+.telegram-link-heading h3 {
+  margin:0;
+  color:#effff5;
+  font-size:clamp(19px,3.6vw,27px);
+  font-weight:600;
+  letter-spacing:-.03em;
+}
+.telegram-link-heading > span {
+  flex:none;
+  color:#aab7ae;
+  font:14px var(--app-font-mono);
+}
+.telegram-link-card {
+  display:flex;
+  min-height:120px;
+  align-items:center;
+  gap:20px;
+  padding:18px 24px;
+  border:1px solid rgba(96,147,138,.3);
+  border-radius:23px;
+  background:rgba(26,49,52,.78);
+}
+.telegram-link-icon {
+  display:grid;
+  width:82px;
+  height:82px;
+  flex:none;
+  place-items:center;
+  border:1px solid rgba(166,237,78,.38);
+  border-radius:24px;
+  color:#a6ed4e;
+  background:rgba(105,147,67,.17);
+}
+.telegram-link-copy { display:grid;min-width:0;gap:4px; }
+.telegram-link-copy strong {
+  color:#f3fff7;
+  font-size:clamp(19px,3.7vw,27px);
+  font-weight:600;
+}
+.telegram-link-copy span {
+  color:#a6ed4e;
+  font-size:clamp(17px,3.4vw,25px);
+}
+.telegram-link-card.is-disconnected .telegram-link-copy span { color:#ffb276; }
+.telegram-link-check {
+  display:grid;
+  width:38px;
+  height:38px;
+  flex:none;
+  place-items:center;
+  margin-left:auto;
+  border:2px solid #a6ed4e;
+  border-radius:50%;
+  color:#a6ed4e;
+}
+.telegram-link-card.is-disconnected .telegram-link-check {
+  border-color:#ffb276;
+  color:#ffb276;
+}
+@media (max-width:700px) {
+  .telegram-user-badge { width:34px;height:34px; }
+  .connection-pill { width:32px;height:32px; }
+  .telegram-profile-backdrop { padding:12px; }
+  .telegram-profile-dialog { max-height:calc(100dvh - 24px);padding:16px;border-radius:23px; }
+  .telegram-profile-close { top:10px;right:10px;width:36px;height:36px; }
+  .telegram-profile-summary { min-height:112px;gap:14px;padding:17px 16px;border-radius:19px; }
+  .telegram-profile-summary .telegram-user-avatar { width:70px;height:70px; }
+  .telegram-profile-eyebrow { margin-bottom:6px;font-size:10px; }
+  .telegram-profile-copy { padding-right:26px; }
+  .telegram-link-heading { margin:22px 0 14px; }
+  .telegram-link-card { min-height:92px;gap:14px;padding:14px;border-radius:19px; }
+  .telegram-link-icon { width:58px;height:58px;border-radius:18px; }
+  .telegram-link-check { width:32px;height:32px; }
+}
