@@ -147,13 +147,17 @@ async function scanPriceMoves(telegramUserId?: string): Promise<void> {
         ) {
           continue;
         }
+        const matchesTelegramDirection =
+          rule.telegramDirection === "both" ||
+          (rule.telegramDirection === "growth" && coin.changePct > 0) ||
+          (rule.telegramDirection === "fall" && coin.changePct < 0);
         await saveAlert({
           telegramUserId: rule.telegramUserId,
           dedupeKey: `price:${period}:${coin.symbol}:${dayKey}`,
           coin,
           changePct: coin.changePct,
           changePeriod: period,
-          sendTelegram: rule.telegramAlertsEnabled,
+          sendTelegram: rule.telegramAlertsEnabled && matchesTelegramDirection,
           occurredAt: new Date(),
         });
       }

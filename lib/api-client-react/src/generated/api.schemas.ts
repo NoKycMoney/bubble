@@ -184,6 +184,15 @@ export const AlertSettingsChangePeriod = {
   '1w': '1w',
 } as const;
 
+export type AlertSettingsTelegramDirection = typeof AlertSettingsTelegramDirection[keyof typeof AlertSettingsTelegramDirection];
+
+
+export const AlertSettingsTelegramDirection = {
+  both: 'both',
+  growth: 'growth',
+  fall: 'fall',
+} as const;
+
 export interface AlertSettings {
   rankLimit: AlertSettingsRankLimit;
   changePeriod: AlertSettingsChangePeriod;
@@ -199,6 +208,7 @@ export interface AlertSettings {
   changeThresholdToPct: number;
   watchPrice: boolean;
   telegramAlertsEnabled: boolean;
+  telegramDirection: AlertSettingsTelegramDirection;
   updatedAt: string;
 }
 
@@ -226,6 +236,15 @@ export const AlertSettingsInputChangePeriod = {
   '1w': '1w',
 } as const;
 
+export type AlertSettingsInputTelegramDirection = typeof AlertSettingsInputTelegramDirection[keyof typeof AlertSettingsInputTelegramDirection];
+
+
+export const AlertSettingsInputTelegramDirection = {
+  both: 'both',
+  growth: 'growth',
+  fall: 'fall',
+} as const;
+
 export interface AlertSettingsInput {
   rankLimit: AlertSettingsInputRankLimit;
   changePeriod: AlertSettingsInputChangePeriod;
@@ -241,6 +260,7 @@ export interface AlertSettingsInput {
   changeThresholdToPct: number;
   watchPrice: boolean;
   telegramAlertsEnabled: boolean;
+  telegramDirection: AlertSettingsInputTelegramDirection;
 }
 
 export interface TelegramStatus {

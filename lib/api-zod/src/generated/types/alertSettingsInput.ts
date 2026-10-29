@@ -7,6 +7,7 @@
  */
 import type { AlertSettingsInputChangePeriod } from './alertSettingsInputChangePeriod';
 import type { AlertSettingsInputRankLimit } from './alertSettingsInputRankLimit';
+import type { AlertSettingsInputTelegramDirection } from './alertSettingsInputTelegramDirection';
 
 export interface AlertSettingsInput {
   rankLimit: AlertSettingsInputRankLimit;
@@ -23,4 +24,5 @@ export interface AlertSettingsInput {
   changeThresholdToPct: number;
   watchPrice: boolean;
   telegramAlertsEnabled: boolean;
+  telegramDirection: AlertSettingsInputTelegramDirection;
 }

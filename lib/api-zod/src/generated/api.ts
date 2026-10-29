@@ -148,6 +148,7 @@ export const GetAlertSettingsResponse = zod.object({
   "changeThresholdToPct": zod.number().min(getAlertSettingsResponseChangeThresholdToPctMin).max(getAlertSettingsResponseChangeThresholdToPctMax),
   "watchPrice": zod.boolean(),
   "telegramAlertsEnabled": zod.boolean(),
+  "telegramDirection": zod.enum(['both', 'growth', 'fall']),
   "updatedAt": zod.coerce.date()
 })
 
@@ -169,7 +170,8 @@ export const UpdateAlertSettingsBody = zod.object({
   "changeThresholdFromPct": zod.number().min(updateAlertSettingsBodyChangeThresholdFromPctMin).max(updateAlertSettingsBodyChangeThresholdFromPctMax),
   "changeThresholdToPct": zod.number().min(updateAlertSettingsBodyChangeThresholdToPctMin).max(updateAlertSettingsBodyChangeThresholdToPctMax),
   "watchPrice": zod.boolean(),
-  "telegramAlertsEnabled": zod.boolean()
+  "telegramAlertsEnabled": zod.boolean(),
+  "telegramDirection": zod.enum(['both', 'growth', 'fall'])
 })
 
 export const updateAlertSettingsResponseChangeThresholdFromPctMin = 0.1;
@@ -187,6 +189,7 @@ export const UpdateAlertSettingsResponse = zod.object({
   "changeThresholdToPct": zod.number().min(updateAlertSettingsResponseChangeThresholdToPctMin).max(updateAlertSettingsResponseChangeThresholdToPctMax),
   "watchPrice": zod.boolean(),
   "telegramAlertsEnabled": zod.boolean(),
+  "telegramDirection": zod.enum(['both', 'growth', 'fall']),
   "updatedAt": zod.coerce.date()
 })
 

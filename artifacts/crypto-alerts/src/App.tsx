@@ -63,6 +63,7 @@ const blankSettings: AlertSettings = {
   changeThresholdToPct: 100,
   watchPrice: true,
   telegramAlertsEnabled: false,
+  telegramDirection: 'both',
   updatedAt: '',
 };
 
@@ -130,6 +131,7 @@ function AppHome() {
   const [feedFilter, setFeedFilter] = useState<'all' | 'growth' | 'fall'>('all');
   const [periodMenuOpen, setPeriodMenuOpen] = useState(false);
   const settingsInitialized = useRef(false);
+  const savedSettingsRef = useRef<AlertSettings>(blankSettings);
   const marketRange = marketQueryRange(range);
   const market = useGetMarketCoins({ range: marketRange }, { query: { refetchInterval: 30_000 } });
   const movementRange = marketRange as GetMarketCoinMovementsParams['range'];
@@ -175,8 +177,10 @@ function AppHome() {
         ...settings.data,
         rankLimit: settings.data.rankLimit === 500 ? 1000 : settings.data.rankLimit,
       };
+      savedSettingsRef.current = normalizedSettings;
       setDraft(normalizedSettings);
       setRange(normalizedSettings.rankLimit as RankRange);
+      setFeedFilter(normalizedSettings.telegramDirection === 'both' ? 'all' : normalizedSettings.telegramDirection);
       setSortPeriod(normalizedSettings.changePeriod);
       if (!settingsInitialized.current) {
         const hasCustomPriceFilter = normalizedSettings.changePeriod !== '1d'
@@ -192,23 +196,41 @@ function AppHome() {
     setDraft(current => ({ ...current, [key]: value }));
     setSavedNotice(false);
   };
-  const persistSettings = (telegramAlertsEnabled: boolean, showSavedMessage: boolean) => {
+  const persistSettings = (
+    telegramAlertsEnabled: boolean,
+    showSavedMessage: boolean,
+    overrides: Partial<AlertSettings> = {},
+    options: { baseSettings?: AlertSettings; preserveDraft?: boolean } = {},
+  ) => {
+    const settingsToSave = { ...(options.baseSettings ?? draft), ...overrides };
     setSavedNotice(false);
     updateSettings.mutate({ data: {
-      rankLimit: draft.rankLimit,
-      changePeriod: draft.changePeriod,
-      changeThresholdFromPct: Number(draft.changeThresholdFromPct),
-      changeThresholdToPct: Number(draft.changeThresholdToPct),
-      watchPrice: draft.watchPrice,
+      rankLimit: settingsToSave.rankLimit,
+      changePeriod: settingsToSave.changePeriod,
+      changeThresholdFromPct: Number(settingsToSave.changeThresholdFromPct),
+      changeThresholdToPct: Number(settingsToSave.changeThresholdToPct),
+      watchPrice: settingsToSave.watchPrice,
       telegramAlertsEnabled,
+      telegramDirection: settingsToSave.telegramDirection,
     } }, {
       onSuccess: result => {
         const normalizedSettings = {
           ...result,
           rankLimit: result.rankLimit === 500 ? 1000 : result.rankLimit,
         };
+        savedSettingsRef.current = normalizedSettings;
+        if (options.preserveDraft) {
+          setDraft(current => ({
+            ...current,
+            telegramAlertsEnabled: normalizedSettings.telegramAlertsEnabled,
+            telegramDirection: normalizedSettings.telegramDirection,
+          }));
+          setFeedFilter(normalizedSettings.telegramDirection === 'both' ? 'all' : normalizedSettings.telegramDirection);
+          return;
+        }
         setDraft(normalizedSettings);
         setRange(normalizedSettings.rankLimit as RankRange);
+        setFeedFilter(normalizedSettings.telegramDirection === 'both' ? 'all' : normalizedSettings.telegramDirection);
         setSavedNotice(showSavedMessage);
         void queryClient.invalidateQueries({ queryKey: getGetAlertSettingsQueryKey() });
         void queryClient.invalidateQueries({ queryKey: getGetAlertsDashboardQueryKey() });
@@ -216,6 +238,23 @@ function AppHome() {
         void queryClient.invalidateQueries({ queryKey: getListAlertsQueryKey() });
         void queryClient.invalidateQueries({ queryKey: getGetTelegramStatusQueryKey() });
       },
+      onError: () => {
+        if (!options.preserveDraft) return;
+        const savedDirection = savedSettingsRef.current.telegramDirection;
+        setDraft(current => ({ ...current, telegramDirection: savedDirection }));
+        setFeedFilter(savedDirection === 'both' ? 'all' : savedDirection);
+      },
+    });
+  };
+  const selectFeedFilter = (nextFilter: 'all' | 'growth' | 'fall') => {
+    const telegramDirection = nextFilter === 'all' ? 'both' : nextFilter;
+    if (feedFilter === nextFilter) return;
+    setFeedFilter(nextFilter);
+    patch('telegramDirection', telegramDirection);
+    if (!settings.data) return;
+    persistSettings(draft.telegramAlertsEnabled, false, { telegramDirection }, {
+      baseSettings: savedSettingsRef.current,
+      preserveDraft: true,
     });
   };
   const save = () => {
@@ -295,9 +334,6 @@ function AppHome() {
     }
     return matching.slice(0, 12);
   }, [alerts.data, feedFilter]);
-  const toggleFeedFilter = (filter: 'growth' | 'fall') => {
-    setFeedFilter(current => current === filter ? 'all' : filter);
-  };
   const dash = dashboard.data;
   const selectedTablePeriod = TABLE_PERIODS.find(period => period.value === sortPeriod) ?? TABLE_PERIODS[0];
   const thresholdInvalid = draft.changeThresholdFromPct < 0.1
@@ -361,9 +397,10 @@ function AppHome() {
           </section>
           <section className="panel feed-panel rise-in">
             <div className="section-heading feed-heading"><div><span className="section-kicker">ПОСЛЕДНИЕ СОБЫТИЯ</span><h2>Сигналы цены</h2></div><span className="feed-count mono">{alerts.data ? `${priceAlerts.length.toString().padStart(2, '0')}` : '—'} <small>ЗАПИСЕЙ</small></span></div>
-            <div className="feed-sort-controls" role="group" aria-label="Фильтр сигналов по направлению">
-              <button className={`feed-sort-button growth${feedFilter === 'growth' ? ' active' : ''}`} type="button" aria-pressed={feedFilter === 'growth'} title="Сильный рост — первым; повторное нажатие сбрасывает фильтр" onClick={() => toggleFeedFilter('growth')} data-testid="button-feed-growth"><ArrowUpRight size={15} />Рост</button>
-              <button className={`feed-sort-button fall${feedFilter === 'fall' ? ' active' : ''}`} type="button" aria-pressed={feedFilter === 'fall'} title="Сильное падение — первым; повторное нажатие сбрасывает фильтр" onClick={() => toggleFeedFilter('fall')} data-testid="button-feed-fall"><ArrowDownRight size={15} />Падение</button>
+            <div className="feed-sort-controls" role="group" aria-label="Фильтр сигналов и направление отправки в Telegram">
+              <button className={`feed-sort-button all${feedFilter === 'all' ? ' active' : ''}`} type="button" disabled={!settings.data || updateSettings.isPending} aria-pressed={feedFilter === 'all'} title="Показывать и отправлять в Telegram рост и падение" onClick={() => selectFeedFilter('all')} data-testid="button-feed-all">Все</button>
+              <button className={`feed-sort-button growth${feedFilter === 'growth' ? ' active' : ''}`} type="button" disabled={!settings.data || updateSettings.isPending} aria-pressed={feedFilter === 'growth'} title="Показывать и отправлять в Telegram только рост" onClick={() => selectFeedFilter('growth')} data-testid="button-feed-growth"><ArrowUpRight size={15} />Рост</button>
+              <button className={`feed-sort-button fall${feedFilter === 'fall' ? ' active' : ''}`} type="button" disabled={!settings.data || updateSettings.isPending} aria-pressed={feedFilter === 'fall'} title="Показывать и отправлять в Telegram только падение" onClick={() => selectFeedFilter('fall')} data-testid="button-feed-fall"><ArrowDownRight size={15} />Падение</button>
             </div>
             {alerts.isError ? <QueryError text="Не удалось получить ленту сигналов." retry={() => void alerts.refetch()} /> : alerts.isLoading ? <div className="feed-loading">{Array.from({ length: 3 }, (_, i) => <div className="feed-skeleton" key={i} />)}</div> : priceAlerts.length === 0 ? <EmptyState title={feedFilter === 'all' ? 'Ценовых сигналов пока нет' : feedFilter === 'growth' ? 'Сигналов роста пока нет' : 'Сигналов падения пока нет'} detail={feedFilter === 'all' ? 'Когда рынок пересечёт ваши пороги, отчёт появится здесь и в Telegram.' : 'За выбранный период подходящих сигналов нет.'} /> : <div className="feed-list">{priceAlerts.map(alert => <AlertRow key={alert.id} alert={alert} />)}</div>}
             <div className="feed-footer"><span>Ценовые отчёты доступны в Telegram и приложении</span><Send size={14} /></div>

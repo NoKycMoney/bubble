@@ -283,7 +283,7 @@ components:
         totalMarketCapUsd: { type: number }
     AlertSettings:
       type: object
-      required: [rankLimit, changePeriod, changeThresholdFromPct, changeThresholdToPct, watchPrice, telegramAlertsEnabled, updatedAt]
+      required: [rankLimit, changePeriod, changeThresholdFromPct, changeThresholdToPct, watchPrice, telegramAlertsEnabled, telegramDirection, updatedAt]
       properties:
         rankLimit: { type: integer, enum: [100, 200, 300, 400, 500, 1000, 2000] }
         changePeriod: { type: string, enum: ["15m", "1h", "4h", "1d", "1w"] }
@@ -291,10 +291,11 @@ components:
         changeThresholdToPct: { type: number, minimum: 0.1, maximum: 100 }
         watchPrice: { type: boolean }
         telegramAlertsEnabled: { type: boolean }
+        telegramDirection: { type: string, enum: ["both", "growth", "fall"] }
         updatedAt: { type: string, format: date-time }
     AlertSettingsInput:
       type: object
-      required: [rankLimit, changePeriod, changeThresholdFromPct, changeThresholdToPct, watchPrice, telegramAlertsEnabled]
+      required: [rankLimit, changePeriod, changeThresholdFromPct, changeThresholdToPct, watchPrice, telegramAlertsEnabled, telegramDirection]
       properties:
         rankLimit: { type: integer, enum: [100, 200, 300, 400, 500, 1000, 2000] }
         changePeriod: { type: string, enum: ["15m", "1h", "4h", "1d", "1w"] }
@@ -302,6 +303,7 @@ components:
         changeThresholdToPct: { type: number, minimum: 0.1, maximum: 100 }
         watchPrice: { type: boolean }
         telegramAlertsEnabled: { type: boolean }
+        telegramDirection: { type: string, enum: ["both", "growth", "fall"] }
     TelegramStatus:
       type: object
       required: [connected, botUsername, miniAppConfigured]
