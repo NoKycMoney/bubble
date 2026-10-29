@@ -2337,3 +2337,14 @@ button:focus-visible,input:focus-visible,select:focus-visible { outline-color:#f
   background:radial-gradient(circle at 32% 26%,#fff3ad,#d6aa08 48%,#5e4700 78%);
   box-shadow:0 0 8px rgba(255,210,50,.32);
 }
+.change-sort-button {
+  border-color:rgba(213,182,68,.34);
+  color:#d8c15f;
+  background:rgba(29,25,14,.52);
+}
+.change-sort-button:hover,.change-sort-button.active {
+  border-color:rgba(255,221,91,.68);
+  color:#ffe17a;
+  background:rgba(111,84,7,.2);
+}
+.change-sort-button:focus-visible { outline:2px solid #f4d24a;outline-offset:2px; }
