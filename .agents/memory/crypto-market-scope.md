@@ -18,7 +18,7 @@ description: Product constraints for Binance instruments, price/liquidation sign
 - Bubble mode is off by default; users enable it from the market screen.
 - Provide a Russian/English header switch; translate the interface and persist the chosen language on the device.
 - Telegram's persistent menu offers Start/Stop delivery, language selection, Signals, and Liquidations; bot language is saved per Telegram account and the welcome copy stays English.
-- Production uses a Reserved VM deployment so Telegram polling and market monitoring can run continuously while the Mini App is closed. The target is project-wide, not API-only.
+- Use a project-wide Reserved VM deployment so Telegram polling and market monitoring can run continuously while the Mini App is closed.
 
 **Why:** The user selected USDT-M Futures, specified global ranks sorted by market capitalization within that eligible universe, clarified the combined-range label and Telegram control behavior, repeated that Bubble should start off, chose an always-on VM, specified that All/Growth/Fall filters determine price-alert Telegram routing, asked for independent price ranges per timeframe, a stable signal-feed layout, Telegram price alerts as image cards, a mode-specific Binance subtitle under the logo, a Russian/English interface that opens in English for new visitors, Telegram menu controls with an English welcome, and a separate liquidation dashboard with All/Large/Small filters, per-user timeframe/rank settings, coin-specific automatic thresholds, and a manual input shown only when auto mode is off.
 

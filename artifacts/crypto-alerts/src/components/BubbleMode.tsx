@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent } from 'react';
-import { ArrowDownRight, ArrowLeft, ArrowUpRight, ChevronDown, Clock3, Move, RotateCcw, TrendingUp, X } from 'lucide-react';
+import { ArrowDownRight, ArrowLeft, ArrowUpRight, ChevronDown, Clock3, RotateCcw, TrendingUp, X } from 'lucide-react';
 import {
   getGetMarketCoinHistoryQueryKey,
   getGetMarketCoinMovementsQueryKey,
@@ -651,7 +651,6 @@ function BubbleMode({
           </div>
           <div className="bubble-map-meta">
             <div><span className="bubble-live-dot" /> РАНГ {rangeMenuLabel}<span className="bubble-meta-divider" />{visibleCoins.length} АКТИВОВ</div>
-            <p><Move size={13} /> Перетаскивайте монеты · нажмите для графика</p>
           </div>
           {visibleCoins.length === 0 ? (
             <div className="bubble-empty">
@@ -740,8 +739,7 @@ function BubbleMode({
             </div>
           )}
           <footer className="bubble-map-footer">
-            <span>РАЗМЕР · СИЛА ИЗМЕНЕНИЯ</span>
-            <span><i className="legend-up" /> Рост <i className="legend-down" /> Падение <i className="legend-neutral" /> Нет данных</span>
+            <span className="bubble-map-legend"><i className="legend-up" /> Рост <i className="legend-down" /> Падение <i className="legend-neutral" /> Нет данных</span>
             <span>ПЕРИОД · {period === '1d' ? '24 Ч' : period === '1w' ? '7 ДН' : period.toUpperCase()}</span>
           </footer>
           <nav className="bubble-periods bubble-map-periods" aria-label="Период изменения на карте">
