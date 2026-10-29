@@ -80,11 +80,6 @@ function number(value?: number | null) {
 function withoutLeadingZeros(value: string) {
   return value.replace(/^0+(?=\d)/, '').replace(/^0+(?=\.)/, '0');
 }
-function time(value?: string) {
-  if (!value) return '—';
-  const parsed = new Date(value);
-  return Number.isNaN(parsed.getTime()) ? '—' : new Intl.DateTimeFormat('ru-RU', { hour: '2-digit', minute: '2-digit' }).format(parsed);
-}
 function relative(value?: string) {
   if (!value) return 'ожидаем данные';
   const parsed = new Date(value);
@@ -111,8 +106,8 @@ function AlertRow({ alert }: { alert: Alert }) {
   return <article className="feed-row" data-testid={`alert-row-${alert.id}`}>
     <span className="feed-icon price"><TrendingUp size={16} /></span>
     <div className="feed-main">
-      <div className="feed-head"><strong>{alert.symbol} <span className="feed-name">{alert.name}</span></strong><time className="mono">{time(alert.occurredAt)}</time></div>
-      <p>{rise ? 'Рост' : 'Падение'} на <b className={rise ? 'positive-text' : 'negative-text'}>{alert.changePct == null ? '—' : `${rise ? '+' : ''}${number(alert.changePct)}%`}</b>{periodLabel ? ` за ${periodLabel}` : ''} · {currency(alert.priceUsd)}</p>
+      <div className="feed-head"><strong>{alert.symbol} <span className="feed-name">{alert.name}</span></strong><span className={`feed-change ${alert.changePct == null ? 'neutral' : rise ? 'positive-text' : 'negative-text'}`} aria-label="Изменение цены">{alert.changePct == null ? '—' : `${rise ? '+' : ''}${number(alert.changePct)}%`}</span></div>
+      <p>{rise ? 'Рост' : 'Падение'}{periodLabel ? ` за ${periodLabel}` : ''} · {currency(alert.priceUsd)}</p>
       <div className="feed-meta"><span>Ранг #{alert.rank ?? '—'}</span><span className={alert.telegramSent ? 'sent' : 'not-sent'}>{alert.telegramSent ? <><Check size={12} /> Telegram</> : <><Clock3 size={12} /> только приложение</>}</span></div>
     </div>
   </article>;
@@ -125,6 +120,7 @@ function AppHome() {
   const [bubbleMode, setBubbleMode] = useState(false);
   const [sortMode, setSortMode] = useState<ChangeSortMode>('marketCap');
   const [sortPeriod, setSortPeriod] = useState<TablePeriod>('1d');
+  const [feedFilter, setFeedFilter] = useState<'all' | 'growth' | 'fall'>('all');
   const [periodMenuOpen, setPeriodMenuOpen] = useState(false);
   const settingsInitialized = useRef(false);
   const marketRange = marketQueryRange(range);
@@ -278,8 +274,23 @@ function AppHome() {
       return (sortMode === 'gainToLoss' ? bChange - aChange : aChange - bChange) || a.rank - b.rank;
     });
   }, [changesByPeriod, draft.changeThresholdFromPct, draft.changeThresholdToPct, sortMode, sortPeriod, visibleMarketCoins]);
-  const recentAlerts = alerts.data ?? [];
-  const priceAlerts = recentAlerts.filter(alert => alert.kind === 'price').slice(0, 12);
+  const priceAlerts = useMemo(() => {
+    const recent = (alerts.data ?? []).filter(alert => alert.kind === 'price');
+    const matching = feedFilter === 'all'
+      ? recent
+      : recent.filter(alert => feedFilter === 'growth'
+        ? alert.changePct != null && alert.changePct > 0
+        : alert.changePct != null && alert.changePct < 0);
+    if (feedFilter !== 'all') {
+      matching.sort((a, b) => feedFilter === 'growth'
+        ? (b.changePct ?? 0) - (a.changePct ?? 0)
+        : (a.changePct ?? 0) - (b.changePct ?? 0));
+    }
+    return matching.slice(0, 12);
+  }, [alerts.data, feedFilter]);
+  const toggleFeedFilter = (filter: 'growth' | 'fall') => {
+    setFeedFilter(current => current === filter ? 'all' : filter);
+  };
   const dash = dashboard.data;
   const selectedTablePeriod = TABLE_PERIODS.find(period => period.value === sortPeriod) ?? TABLE_PERIODS[0];
   const thresholdInvalid = draft.changeThresholdFromPct < 0.1
@@ -343,7 +354,11 @@ function AppHome() {
           </section>
           <section className="panel feed-panel rise-in">
             <div className="section-heading feed-heading"><div><span className="section-kicker">ПОСЛЕДНИЕ СОБЫТИЯ</span><h2>Сигналы цены</h2></div><span className="feed-count mono">{alerts.data ? `${priceAlerts.length.toString().padStart(2, '0')}` : '—'} <small>ЗАПИСЕЙ</small></span></div>
-            {alerts.isError ? <QueryError text="Не удалось получить ленту сигналов." retry={() => void alerts.refetch()} /> : alerts.isLoading ? <div className="feed-loading">{Array.from({ length: 3 }, (_, i) => <div className="feed-skeleton" key={i} />)}</div> : priceAlerts.length === 0 ? <EmptyState title="Ценовых сигналов пока нет" detail="Когда рынок пересечёт ваши пороги, отчёт появится здесь и в Telegram." /> : <div className="feed-list">{priceAlerts.map(alert => <AlertRow key={alert.id} alert={alert} />)}</div>}
+            <div className="feed-sort-controls" role="group" aria-label="Фильтр сигналов по направлению">
+              <button className={`feed-sort-button growth${feedFilter === 'growth' ? ' active' : ''}`} type="button" aria-pressed={feedFilter === 'growth'} title="Сильный рост — первым; повторное нажатие сбрасывает фильтр" onClick={() => toggleFeedFilter('growth')} data-testid="button-feed-growth"><ArrowUpRight size={15} />Рост</button>
+              <button className={`feed-sort-button fall${feedFilter === 'fall' ? ' active' : ''}`} type="button" aria-pressed={feedFilter === 'fall'} title="Сильное падение — первым; повторное нажатие сбрасывает фильтр" onClick={() => toggleFeedFilter('fall')} data-testid="button-feed-fall"><ArrowDownRight size={15} />Падение</button>
+            </div>
+            {alerts.isError ? <QueryError text="Не удалось получить ленту сигналов." retry={() => void alerts.refetch()} /> : alerts.isLoading ? <div className="feed-loading">{Array.from({ length: 3 }, (_, i) => <div className="feed-skeleton" key={i} />)}</div> : priceAlerts.length === 0 ? <EmptyState title={feedFilter === 'all' ? 'Ценовых сигналов пока нет' : feedFilter === 'growth' ? 'Сигналов роста пока нет' : 'Сигналов падения пока нет'} detail={feedFilter === 'all' ? 'Когда рынок пересечёт ваши пороги, отчёт появится здесь и в Telegram.' : 'За выбранный период подходящих сигналов нет.'} /> : <div className="feed-list">{priceAlerts.map(alert => <AlertRow key={alert.id} alert={alert} />)}</div>}
             <div className="feed-footer"><span>Ценовые отчёты доступны в Telegram и приложении</span><Send size={14} /></div>
           </section>
         </div>
