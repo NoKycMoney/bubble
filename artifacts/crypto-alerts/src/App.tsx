@@ -30,17 +30,6 @@ import {
 } from '@workspace/api-client-react';
 
 const queryClient = new QueryClient();
-declare global {
-  interface Window {
-    Telegram?: {
-      WebApp?: {
-        initData: string;
-        ready: () => void;
-        expand: () => void;
-      };
-    };
-  }
-}
 
 setAuthTokenGetter(() => {
   if (typeof window === 'undefined') return null;
@@ -933,10 +922,6 @@ function EmptyState({ title, detail }: { title: string; detail: string }) {
   return <div className="empty-state"><div className="empty-glyph"><Activity size={20} /></div><b>{title}</b><p>{detail}</p></div>;
 }
 function App() {
-  useEffect(() => {
-    window.Telegram?.WebApp?.ready();
-    window.Telegram?.WebApp?.expand();
-  }, []);
   return <QueryClientProvider client={queryClient}><AppHome /></QueryClientProvider>;
 }
 export default App;
