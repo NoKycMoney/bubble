@@ -4,6 +4,7 @@ import { Activity, ArrowDownRight, ArrowUpRight, Bell, Check, ChevronDown, Circl
 import { Alert, AlertSettings } from '@workspace/api-client-react';
 import type { GetMarketCoinMovementsParams, MarketCoin } from '@workspace/api-client-react';
 import BubbleMode from '@/components/BubbleMode';
+import LiquidationDashboard from '@/components/LiquidationDashboard';
 import { getRankRangeBounds, marketQueryRange, RANK_RANGES, rankRangeLabel, rankRangeOptionLabel, type RankRange } from '@/lib/rank-range';
 import {
   getGetAlertSettingsQueryKey,
@@ -182,6 +183,7 @@ function AppHome() {
   const [savedNotice, setSavedNotice] = useState(false);
   const [bubbleMode, setBubbleMode] = useState(false);
   const [telegramProfileOpen, setTelegramProfileOpen] = useState(false);
+  const [dashboardTab, setDashboardTab] = useState<'signals' | 'liquidations'>('signals');
   const [sortMode, setSortMode] = useState<ChangeSortMode>('marketCap');
   const [sortPeriod, setSortPeriod] = useState<TablePeriod>('1d');
   const [feedFilter, setFeedFilter] = useState<'all' | 'growth' | 'fall'>('all');
@@ -688,6 +690,31 @@ function AppHome() {
       </section>
     </div>}
     <main className="main-wrap">
+      <nav className="dashboard-tabs" role="tablist" aria-label="Разделы мониторинга">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={dashboardTab === 'signals'}
+          aria-controls="signals-dashboard"
+          className={dashboardTab === 'signals' ? 'active' : ''}
+          onClick={() => setDashboardTab('signals')}
+          data-testid="tab-signals"
+        >
+          Сигналы
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={dashboardTab === 'liquidations'}
+          aria-controls="liquidations-dashboard"
+          className={dashboardTab === 'liquidations' ? 'active' : ''}
+          onClick={() => setDashboardTab('liquidations')}
+          data-testid="tab-liquidations"
+        >
+          Ликвидации
+        </button>
+      </nav>
+      {dashboardTab === 'signals' ? <div id="signals-dashboard" role="tabpanel" aria-labelledby="tab-signals">
       <section className="content-grid">
         <div className="market-column">
           <section className="panel market-panel rise-in">
@@ -761,6 +788,9 @@ function AppHome() {
         <Metric icon={<TrendingUp size={16} />} label="BTC за 24 часа" value={dash ? <Direction value={dash.bitcoinChangePct} /> : '—'} extra={dash ? `капитализация ${currency(dash.totalMarketCapUsd, true)}` : 'глобальный рынок'} loading={dashboard.isLoading} />
       </section>
       {dashboard.isError && <QueryError text="Не удалось загрузить сводку рынка." retry={() => void dashboard.refetch()} />}
+      </div> : <div id="liquidations-dashboard" role="tabpanel" aria-labelledby="tab-liquidations">
+        <LiquidationDashboard />
+      </div>}
     </main>
   </div>;
 }

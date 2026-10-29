@@ -33,6 +33,9 @@ import type {
   GetMarketCoinMovementsParams,
   GetMarketCoinsParams,
   HealthStatus,
+  LiquidationSettings,
+  LiquidationSettingsInput,
+  LiquidationsResponse,
   ListAlertsParams,
   MarketCoinHistory,
   MarketMovementSnapshot,
@@ -702,6 +705,296 @@ export function useListAlerts<TData = Awaited<ReturnType<typeof listAlerts>>, TE
 
 
 
+
+export const getListLiquidationsUrl = () => {
+
+
+
+
+  return `/api/liquidations`
+}
+
+/**
+ * @summary List recent Binance Futures liquidation events
+ */
+export const listLiquidations = async ( options?: Parameters<typeof customFetch>[1]): Promise<LiquidationsResponse> => {
+
+  return customFetch<LiquidationsResponse>(getListLiquidationsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListLiquidationsQueryKey = () => {
+    return [
+    `/api/liquidations`
+    ] as const;
+    }
+
+
+export const getListLiquidationsQueryOptions = <TData = Awaited<ReturnType<typeof listLiquidations>>, TError = ErrorType<unknown>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listLiquidations>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListLiquidationsQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listLiquidations>>> = ({ signal }) => listLiquidations({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listLiquidations>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListLiquidationsQueryResult = NonNullable<Awaited<ReturnType<typeof listLiquidations>>>
+export type ListLiquidationsQueryError = ErrorType<unknown>
+
+
+export function useListLiquidations<TData = Awaited<ReturnType<typeof listLiquidations>>, TError = ErrorType<unknown>>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listLiquidations>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listLiquidations>>,
+          TError,
+          Awaited<ReturnType<typeof listLiquidations>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListLiquidations<TData = Awaited<ReturnType<typeof listLiquidations>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listLiquidations>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listLiquidations>>,
+          TError,
+          Awaited<ReturnType<typeof listLiquidations>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListLiquidations<TData = Awaited<ReturnType<typeof listLiquidations>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listLiquidations>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary List recent Binance Futures liquidation events
+ */
+
+export function useListLiquidations<TData = Awaited<ReturnType<typeof listLiquidations>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listLiquidations>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getListLiquidationsQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getGetLiquidationSettingsUrl = () => {
+
+
+
+
+  return `/api/liquidations/settings`
+}
+
+/**
+ * @summary Get liquidation monitoring preferences
+ */
+export const getLiquidationSettings = async ( options?: Parameters<typeof customFetch>[1]): Promise<LiquidationSettings> => {
+
+  return customFetch<LiquidationSettings>(getGetLiquidationSettingsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetLiquidationSettingsQueryKey = () => {
+    return [
+    `/api/liquidations/settings`
+    ] as const;
+    }
+
+
+export const getGetLiquidationSettingsQueryOptions = <TData = Awaited<ReturnType<typeof getLiquidationSettings>>, TError = ErrorType<unknown>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getLiquidationSettings>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetLiquidationSettingsQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getLiquidationSettings>>> = ({ signal }) => getLiquidationSettings({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getLiquidationSettings>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetLiquidationSettingsQueryResult = NonNullable<Awaited<ReturnType<typeof getLiquidationSettings>>>
+export type GetLiquidationSettingsQueryError = ErrorType<unknown>
+
+
+export function useGetLiquidationSettings<TData = Awaited<ReturnType<typeof getLiquidationSettings>>, TError = ErrorType<unknown>>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getLiquidationSettings>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getLiquidationSettings>>,
+          TError,
+          Awaited<ReturnType<typeof getLiquidationSettings>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetLiquidationSettings<TData = Awaited<ReturnType<typeof getLiquidationSettings>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getLiquidationSettings>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getLiquidationSettings>>,
+          TError,
+          Awaited<ReturnType<typeof getLiquidationSettings>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetLiquidationSettings<TData = Awaited<ReturnType<typeof getLiquidationSettings>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getLiquidationSettings>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary Get liquidation monitoring preferences
+ */
+
+export function useGetLiquidationSettings<TData = Awaited<ReturnType<typeof getLiquidationSettings>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getLiquidationSettings>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetLiquidationSettingsQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getUpdateLiquidationSettingsUrl = () => {
+
+
+
+
+  return `/api/liquidations/settings`
+}
+
+/**
+ * @summary Update liquidation monitoring preferences
+ */
+export const updateLiquidationSettings = async (liquidationSettingsInput: LiquidationSettingsInput, options?: Parameters<typeof customFetch>[1]): Promise<LiquidationSettings> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<LiquidationSettings>(getUpdateLiquidationSettingsUrl(),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(liquidationSettingsInput)
+  }
+);}
+
+
+
+
+
+export const getUpdateLiquidationSettingsMutationKey = () => ['updateLiquidationSettings'] as const;
+
+export const getUpdateLiquidationSettingsMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateLiquidationSettings>>, TError,UpdateLiquidationSettingsMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof updateLiquidationSettings>>, TError,UpdateLiquidationSettingsMutationVariables, TContext> => {
+
+const mutationKey = getUpdateLiquidationSettingsMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updateLiquidationSettings>>, UpdateLiquidationSettingsMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  updateLiquidationSettings(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UpdateLiquidationSettingsMutationResult = NonNullable<Awaited<ReturnType<typeof updateLiquidationSettings>>>
+    export type UpdateLiquidationSettingsMutationBody = BodyType<LiquidationSettingsInput>
+    export type UpdateLiquidationSettingsMutationError = ErrorType<unknown>
+    export type UpdateLiquidationSettingsMutationVariables = {data: BodyType<LiquidationSettingsInput>}
+
+    /**
+ * @summary Update liquidation monitoring preferences
+ */
+export const useUpdateLiquidationSettings = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateLiquidationSettings>>, TError,UpdateLiquidationSettingsMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof updateLiquidationSettings>>,
+        TError,
+        UpdateLiquidationSettingsMutationVariables,
+        TContext
+      > => {
+      return useMutation(getUpdateLiquidationSettingsMutationOptions(options), queryClient);
+    }
 
 export const getGetAlertSettingsUrl = () => {
 

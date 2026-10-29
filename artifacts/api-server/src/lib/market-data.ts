@@ -362,6 +362,15 @@ async function getRankedFuturesAssets(): Promise<RankedFuturesAsset[]> {
     }));
 }
 
+export async function getRankedFuturesMarkets(
+  limit: number,
+): Promise<Array<MarketCoin & { futuresSymbol: string }>> {
+  const assets = await getRankedFuturesAssets();
+  return assets
+    .filter((asset) => asset.coin.rank <= limit)
+    .map((asset) => ({ ...asset.coin, futuresSymbol: asset.futuresSymbol }));
+}
+
 async function fetchBinanceCandles(
   futuresSymbol: string,
   interval: string,

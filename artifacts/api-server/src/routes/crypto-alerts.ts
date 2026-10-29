@@ -1,9 +1,11 @@
-import { and, count, desc, eq, gte } from "drizzle-orm";
+import { and, count, desc, eq, gte, lte } from "drizzle-orm";
 import { Router, type IRouter } from "express";
 import {
   alertSettingsTable,
   cryptoAlertsTable,
   db,
+  liquidationEventsTable,
+  liquidationSettingsTable,
   telegramChatsTable,
   type AlertSettings as DbAlertSettings,
   type PriceChangeThresholdsByPeriod,
@@ -11,6 +13,8 @@ import {
 import {
   GetAlertSettingsResponse,
   GetAlertsDashboardResponse,
+  GetLiquidationSettingsResponse,
+  ListLiquidationsResponse,
   GetMarketCoinHistoryQueryParams,
   GetMarketCoinHistoryResponse,
   GetMarketCoinMovementsQueryParams,
@@ -22,6 +26,8 @@ import {
   ListAlertsResponse,
   UpdateAlertSettingsBody,
   UpdateAlertSettingsResponse,
+  UpdateLiquidationSettingsBody,
+  UpdateLiquidationSettingsResponse,
 } from "@workspace/api-zod";
 import {
   getMarketCoinHistory,
@@ -32,6 +38,10 @@ import {
 import { getTelegramIdentity, getTelegramUserId } from "../lib/telegram-auth";
 import { getMiniAppUrl, getTelegramUsername } from "../lib/telegram";
 import { scanPriceMovesNow } from "../lib/crypto-monitor";
+import {
+  buildLiquidationQuery,
+  getLiquidationStreamStatus,
+} from "../lib/liquidation-monitor";
 
 const router: IRouter = Router();
 const CHANGE_PERIODS = ["15m", "1h", "4h", "1d", "1w"] as const;
@@ -99,6 +109,19 @@ async function ensureSettings(userId: string) {
     .select()
     .from(alertSettingsTable)
     .where(eq(alertSettingsTable.telegramUserId, userId))
+    .limit(1);
+  return settings;
+}
+
+async function ensureLiquidationSettings(userId: string) {
+  await db
+    .insert(liquidationSettingsTable)
+    .values({ telegramUserId: userId })
+    .onConflictDoNothing();
+  const [settings] = await db
+    .select()
+    .from(liquidationSettingsTable)
+    .where(eq(liquidationSettingsTable.telegramUserId, userId))
     .limit(1);
   return settings;
 }
@@ -288,6 +311,71 @@ router.get("/alerts", async (req, res): Promise<void> => {
     .orderBy(desc(cryptoAlertsTable.occurredAt))
     .limit(params.data.limit ?? 50);
   res.json(ListAlertsResponse.parse(alerts));
+});
+
+router.get("/liquidations", async (req, res): Promise<void> => {
+  const userId = getTelegramUserId(req, res);
+  if (!userId) return;
+  const settings = await ensureLiquidationSettings(userId);
+  if (!settings) {
+    res.status(500).json({ error: "Не удалось загрузить настройки ликвидаций." });
+    return;
+  }
+  const { since, startRank, endRank } = buildLiquidationQuery(
+    settings.period,
+    settings.rankLimit,
+  );
+  const events = await db
+    .select()
+    .from(liquidationEventsTable)
+    .where(
+      and(
+        gte(liquidationEventsTable.occurredAt, since),
+        gte(liquidationEventsTable.rank, startRank),
+        lte(liquidationEventsTable.rank, endRank),
+      ),
+    )
+    .orderBy(desc(liquidationEventsTable.occurredAt))
+    .limit(100);
+  res.json(
+    ListLiquidationsResponse.parse({
+      ...getLiquidationStreamStatus(),
+      events: events.map((event) => ({
+        ...event,
+        occurredAt: new Date(event.occurredAt),
+      })),
+    }),
+  );
+});
+
+router.get("/liquidations/settings", async (req, res): Promise<void> => {
+  const userId = getTelegramUserId(req, res);
+  if (!userId) return;
+  const settings = await ensureLiquidationSettings(userId);
+  if (!settings) {
+    res.status(500).json({ error: "Не удалось загрузить настройки ликвидаций." });
+    return;
+  }
+  res.json(GetLiquidationSettingsResponse.parse(settings));
+});
+
+router.put("/liquidations/settings", async (req, res): Promise<void> => {
+  const userId = getTelegramUserId(req, res);
+  if (!userId) return;
+  const input = UpdateLiquidationSettingsBody.safeParse(req.body);
+  if (!input.success) {
+    res.status(400).json({ error: input.error.message });
+    return;
+  }
+  const [settings] = await db
+    .insert(liquidationSettingsTable)
+    .values({ telegramUserId: userId, ...input.data })
+    .onConflictDoUpdate({
+      target: liquidationSettingsTable.telegramUserId,
+      set: { ...input.data, updatedAt: new Date() },
+    })
+    .returning();
+  res.json(UpdateLiquidationSettingsResponse.parse(settings));
 });
 
 router.get("/alerts/dashboard", async (req, res): Promise<void> => {

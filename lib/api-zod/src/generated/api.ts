@@ -131,6 +131,80 @@ export const ListAlertsResponse = zod.array(ListAlertsResponseItem)
 
 
 /**
+ * @summary List recent Binance Futures liquidation events
+ */
+
+export const listLiquidationsResponseEventsItemQuantityMin = 0;
+
+export const listLiquidationsResponseEventsItemPriceUsdMin = 0;
+
+export const listLiquidationsResponseEventsItemNotionalUsdMin = 0;
+
+
+
+export const ListLiquidationsResponse = zod.object({
+  "events": zod.array(zod.object({
+  "id": zod.string(),
+  "symbol": zod.string(),
+  "name": zod.string(),
+  "rank": zod.number().int().min(1),
+  "side": zod.enum(['long', 'short']),
+  "quantity": zod.number().min(listLiquidationsResponseEventsItemQuantityMin),
+  "priceUsd": zod.number().min(listLiquidationsResponseEventsItemPriceUsdMin),
+  "notionalUsd": zod.number().min(listLiquidationsResponseEventsItemNotionalUsdMin),
+  "occurredAt": zod.coerce.date()
+})),
+  "streamConnected": zod.boolean()
+})
+
+
+/**
+ * @summary Get liquidation monitoring preferences
+ */
+export const getLiquidationSettingsResponseMinLargeUsdMin = 0;
+export const getLiquidationSettingsResponseMinLargeUsdMax = 1000000000000;
+
+
+
+export const GetLiquidationSettingsResponse = zod.object({
+  "period": zod.enum(['15m', '1h', '4h', '1d', '1w']),
+  "rankLimit": zod.union([zod.literal(100),zod.literal(200),zod.literal(300),zod.literal(400),zod.literal(1000),zod.literal(2000)]),
+  "minLargeUsd": zod.number().min(getLiquidationSettingsResponseMinLargeUsdMin).max(getLiquidationSettingsResponseMinLargeUsdMax),
+  "watchLiquidations": zod.boolean(),
+  "updatedAt": zod.coerce.date()
+})
+
+
+/**
+ * @summary Update liquidation monitoring preferences
+ */
+export const updateLiquidationSettingsBodyMinLargeUsdMin = 0;
+export const updateLiquidationSettingsBodyMinLargeUsdMax = 1000000000000;
+
+
+
+export const UpdateLiquidationSettingsBody = zod.object({
+  "period": zod.enum(['15m', '1h', '4h', '1d', '1w']),
+  "rankLimit": zod.union([zod.literal(100),zod.literal(200),zod.literal(300),zod.literal(400),zod.literal(1000),zod.literal(2000)]),
+  "minLargeUsd": zod.number().min(updateLiquidationSettingsBodyMinLargeUsdMin).max(updateLiquidationSettingsBodyMinLargeUsdMax),
+  "watchLiquidations": zod.boolean()
+})
+
+export const updateLiquidationSettingsResponseMinLargeUsdMin = 0;
+export const updateLiquidationSettingsResponseMinLargeUsdMax = 1000000000000;
+
+
+
+export const UpdateLiquidationSettingsResponse = zod.object({
+  "period": zod.enum(['15m', '1h', '4h', '1d', '1w']),
+  "rankLimit": zod.union([zod.literal(100),zod.literal(200),zod.literal(300),zod.literal(400),zod.literal(1000),zod.literal(2000)]),
+  "minLargeUsd": zod.number().min(updateLiquidationSettingsResponseMinLargeUsdMin).max(updateLiquidationSettingsResponseMinLargeUsdMax),
+  "watchLiquidations": zod.boolean(),
+  "updatedAt": zod.coerce.date()
+})
+
+
+/**
  * @summary Get alert preferences
  */
 export const getAlertSettingsResponseChangeThresholdFromPctMin = 0;

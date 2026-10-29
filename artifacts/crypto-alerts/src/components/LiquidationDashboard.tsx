@@ -1,0 +1,426 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import {
+  Activity,
+  ArrowDownRight,
+  ArrowUpRight,
+  Clock3,
+} from "lucide-react";
+import type {
+  LiquidationEvent,
+  LiquidationSettings,
+} from "@workspace/api-client-react";
+import {
+  getGetLiquidationSettingsQueryKey,
+  getListLiquidationsQueryKey,
+  useGetLiquidationSettings,
+  useListLiquidations,
+  useUpdateLiquidationSettings,
+} from "@workspace/api-client-react";
+import {
+  rankRangeLabel,
+  rankRangeOptionLabel,
+  RANK_RANGES,
+  type RankRange,
+} from "@/lib/rank-range";
+
+const PERIODS: { value: LiquidationSettings["period"]; label: string }[] = [
+  { value: "15m", label: "15 мин" },
+  { value: "1h", label: "1 час" },
+  { value: "4h", label: "4 часа" },
+  { value: "1d", label: "1 день" },
+  { value: "1w", label: "7 дней" },
+];
+
+type SettingsDraft = Pick<
+  LiquidationSettings,
+  "period" | "rankLimit" | "minLargeUsd" | "watchLiquidations"
+>;
+type EventFilter = "all" | "large" | "small";
+type SaveState = "saved" | "pending" | "saving" | "error";
+
+const DEFAULT_SETTINGS: SettingsDraft = {
+  period: "1d",
+  rankLimit: 100,
+  minLargeUsd: 1_000_000,
+  watchLiquidations: false,
+};
+
+function settingsDraft(settings: LiquidationSettings): SettingsDraft {
+  return {
+    period: settings.period,
+    rankLimit: settings.rankLimit,
+    minLargeUsd: settings.minLargeUsd,
+    watchLiquidations: settings.watchLiquidations,
+  };
+}
+
+function settingsFingerprint(settings: SettingsDraft): string {
+  return JSON.stringify(settings);
+}
+
+function usd(value: number): string {
+  return new Intl.NumberFormat("ru-RU", {
+    style: "currency",
+    currency: "USD",
+    notation: value >= 100_000 ? "compact" : "standard",
+    maximumFractionDigits: value < 1 ? 5 : 2,
+  }).format(value);
+}
+
+function signalTime(value: string): string {
+  const time = new Date(value);
+  if (Number.isNaN(time.getTime())) return "—";
+  return new Intl.DateTimeFormat("ru-RU", {
+    hour: "2-digit",
+    minute: "2-digit",
+  }).format(time);
+}
+
+function LiquidationRow({ event }: { event: LiquidationEvent }) {
+  const isLong = event.side === "long";
+  const Icon = isLong ? ArrowDownRight : ArrowUpRight;
+  return (
+    <article
+      className={`liquidation-row ${isLong ? "long-liquidation" : "short-liquidation"}`}
+      data-testid={`liquidation-row-${event.id}`}
+    >
+      <span className="liquidation-icon" aria-hidden="true">
+        <Icon size={17} />
+      </span>
+      <div className="liquidation-main">
+        <div className="liquidation-head">
+          <strong>
+            {event.symbol} <span>{event.name}</span>
+          </strong>
+          <b className="liquidation-size">{usd(event.notionalUsd)}</b>
+        </div>
+        <p>
+          Ликвидация {isLong ? "лонгов" : "шортов"} · цена {usd(event.priceUsd)}
+        </p>
+        <div className="liquidation-meta">
+          <span>Ранг #{event.rank}</span>
+          <span className="liquidation-time">
+            <Clock3 size={12} />
+            {signalTime(event.occurredAt)}
+          </span>
+        </div>
+      </div>
+    </article>
+  );
+}
+
+export default function LiquidationDashboard() {
+  const queryClient = useQueryClient();
+  const settingsQuery = useGetLiquidationSettings();
+  const eventsQuery = useListLiquidations({
+    query: {
+      enabled: settingsQuery.isSuccess,
+      refetchInterval: 30_000,
+    },
+  });
+  const { mutate: saveSettings } = useUpdateLiquidationSettings();
+  const [draft, setDraft] = useState<SettingsDraft>(DEFAULT_SETTINGS);
+  const [settingsLoaded, setSettingsLoaded] = useState(false);
+  const [eventFilter, setEventFilter] = useState<EventFilter>("all");
+  const [saveState, setSaveState] = useState<SaveState>("saved");
+  const savedFingerprint = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (settingsLoaded || !settingsQuery.data) return;
+    const initial = settingsDraft(settingsQuery.data);
+    setDraft(initial);
+    savedFingerprint.current = settingsFingerprint(initial);
+    setSettingsLoaded(true);
+  }, [settingsLoaded, settingsQuery.data]);
+
+  useEffect(() => {
+    if (!settingsLoaded || !settingsQuery.data) return;
+    const fingerprint = settingsFingerprint(draft);
+    if (fingerprint === savedFingerprint.current) return;
+    setSaveState("pending");
+    const timer = window.setTimeout(() => {
+      setSaveState("saving");
+      saveSettings(
+        { data: draft },
+        {
+          onSuccess: (saved) => {
+            const normalized = settingsDraft(saved);
+            savedFingerprint.current = settingsFingerprint(normalized);
+            queryClient.setQueryData(
+              getGetLiquidationSettingsQueryKey(),
+              saved,
+            );
+            void queryClient.invalidateQueries({
+              queryKey: getListLiquidationsQueryKey(),
+            });
+            setSaveState("saved");
+          },
+          onError: () => setSaveState("error"),
+        },
+      );
+    }, 450);
+    return () => window.clearTimeout(timer);
+  }, [draft, queryClient, saveSettings, settingsLoaded, settingsQuery.data]);
+
+  const visibleEvents = useMemo(() => {
+    const events = eventsQuery.data?.events ?? [];
+    return events.filter((event) => {
+      if (eventFilter === "large") return event.notionalUsd >= draft.minLargeUsd;
+      if (eventFilter === "small") return event.notionalUsd < draft.minLargeUsd;
+      return true;
+    });
+  }, [draft.minLargeUsd, eventFilter, eventsQuery.data?.events]);
+
+  const updateDraft = <K extends keyof SettingsDraft>(
+    key: K,
+    value: SettingsDraft[K],
+  ) => setDraft((current) => ({ ...current, [key]: value }));
+
+  const saveStatusText = saveState === "pending"
+    ? "Изменения сохраняются…"
+    : saveState === "saving"
+      ? "Сохраняем настройки…"
+      : saveState === "error"
+        ? "Не удалось сохранить настройки"
+        : settingsQuery.data?.updatedAt
+          ? `Сохранено: ${signalTime(settingsQuery.data.updatedAt)}`
+          : "Настройки сохраняются автоматически";
+
+  return (
+    <div className="liquidations-page">
+      <section className="panel liquidation-settings-panel">
+        <div className="section-heading">
+          <div>
+            <span className="section-kicker">НАСТРОЙКИ</span>
+            <h2>Настройка сигналов о ликвидации</h2>
+          </div>
+        </div>
+
+        {settingsQuery.isError && (
+          <div className="query-error" role="alert">
+            <span>Не удалось загрузить настройки ликвидаций.</span>
+            <button type="button" onClick={() => void settingsQuery.refetch()}>
+              Повторить
+            </button>
+          </div>
+        )}
+
+        <div className="liquidation-setting-block">
+          <div className="liquidation-field-heading">
+            <strong>Период ликвидаций</strong>
+            <span>за {PERIODS.find((period) => period.value === draft.period)?.label}</span>
+          </div>
+          <div
+            className="liquidation-periods"
+            role="group"
+            aria-label="Период ликвидаций"
+          >
+            {PERIODS.map((period) => (
+              <button
+                key={period.value}
+                type="button"
+                className={draft.period === period.value ? "selected" : ""}
+                aria-pressed={draft.period === period.value}
+                onClick={() => updateDraft("period", period.value)}
+                data-testid={`button-liquidation-period-${period.value}`}
+              >
+                {period.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="liquidation-setting-block">
+          <div className="liquidation-field-heading">
+            <strong>Какие активы отслеживать</strong>
+            <span>по рангу капитализации</span>
+          </div>
+          <div
+            className="liquidation-ranges"
+            role="group"
+            aria-label="Диапазон ранга для ликвидаций"
+          >
+            {RANK_RANGES.map((range) => (
+              <button
+                key={range}
+                type="button"
+                className={draft.rankLimit === range ? "selected" : ""}
+                aria-pressed={draft.rankLimit === range}
+                onClick={() => updateDraft("rankLimit", range as RankRange)}
+                data-testid={`button-liquidation-rank-${range}`}
+              >
+                {rankRangeOptionLabel(range)}
+              </button>
+            ))}
+          </div>
+          <p className="liquidation-setting-help">
+            Выбранный диапазон: {rankRangeLabel(draft.rankLimit)}
+          </p>
+        </div>
+
+        <div className="liquidation-setting-block">
+          <label className="liquidation-field-heading" htmlFor="liquidation-min-large">
+            <strong>Порог крупной ликвидации</strong>
+            <span>USD</span>
+          </label>
+          <div className="liquidation-amount-input">
+            <span>$</span>
+            <input
+              id="liquidation-min-large"
+              type="number"
+              min={0}
+              max={1_000_000_000_000}
+              step={100_000}
+              value={draft.minLargeUsd}
+              onChange={(event) => {
+                const parsed = Number(event.currentTarget.value);
+                if (Number.isFinite(parsed) && parsed >= 0) {
+                  updateDraft("minLargeUsd", parsed);
+                }
+              }}
+              aria-label="Порог крупной ликвидации в долларах"
+              data-testid="input-liquidation-min-large"
+            />
+          </div>
+          <p className="liquidation-setting-help">
+            От этого значения события считаются крупными; меньшие отображаются как небольшие.
+          </p>
+        </div>
+
+        <div className="liquidation-watch-row">
+          <div>
+            <strong>Отправлять крупные ликвидации в Telegram</strong>
+            <p>
+              События остаются в приложении; отправка работает только при активном «Старт».
+            </p>
+          </div>
+          <button
+            type="button"
+            className={`switch ${draft.watchLiquidations ? "on" : ""}`}
+            role="switch"
+            aria-checked={draft.watchLiquidations}
+            aria-label="Отправлять крупные ликвидации в Telegram"
+            onClick={() => updateDraft("watchLiquidations", !draft.watchLiquidations)}
+            data-testid="toggle-liquidation-watch"
+          >
+            <span />
+          </button>
+        </div>
+        <p
+          className={`liquidation-save-status autosave-${saveState}`}
+          role="status"
+          aria-live="polite"
+        >
+          {saveStatusText}
+        </p>
+      </section>
+
+      <section className="panel liquidation-feed-panel">
+        <div className="section-heading feed-heading">
+          <div>
+            <span className="section-kicker">BINANCE USDⓈ-M FUTURES</span>
+            <h2>Ликвидации</h2>
+          </div>
+          <span className="feed-count mono">
+            {(visibleEvents.length).toString().padStart(2, "0")}
+            <small> СОБЫТИЙ</small>
+          </span>
+        </div>
+        <div
+          className="liquidation-kind-filters"
+          role="group"
+          aria-label="Фильтр размера ликвидации"
+        >
+          <button
+            type="button"
+            className={`all${eventFilter === "all" ? " active" : ""}`}
+            aria-pressed={eventFilter === "all"}
+            onClick={() => setEventFilter("all")}
+            data-testid="button-liquidation-filter-all"
+          >
+            Все
+          </button>
+          <button
+            type="button"
+            className={`large${eventFilter === "large" ? " active" : ""}`}
+            aria-pressed={eventFilter === "large"}
+            onClick={() => setEventFilter("large")}
+            data-testid="button-liquidation-filter-large"
+          >
+            Крупные
+          </button>
+          <button
+            type="button"
+            className={`small${eventFilter === "small" ? " active" : ""}`}
+            aria-pressed={eventFilter === "small"}
+            onClick={() => setEventFilter("small")}
+            data-testid="button-liquidation-filter-small"
+          >
+            Небольшие
+          </button>
+        </div>
+        <div
+          className="liquidation-results"
+          role="region"
+          aria-label="События ликвидаций"
+          aria-busy={eventsQuery.isLoading}
+          tabIndex={0}
+        >
+          {eventsQuery.isError ? (
+            <div className="query-error" role="alert">
+              <span>Не удалось загрузить ликвидации.</span>
+              <button type="button" onClick={() => void eventsQuery.refetch()}>
+                Повторить
+              </button>
+            </div>
+          ) : eventsQuery.isLoading ? (
+            <div className="feed-loading">
+              {Array.from({ length: 4 }, (_, index) => (
+                <div className="feed-skeleton" key={index} />
+              ))}
+            </div>
+          ) : visibleEvents.length === 0 ? (
+            <div className="empty-state">
+              <div className="empty-glyph">
+                <Activity size={20} />
+              </div>
+              <b>
+                {eventFilter === "large"
+                  ? "Крупных ликвидаций пока нет"
+                  : eventFilter === "small"
+                    ? "Небольших ликвидаций пока нет"
+                    : "Ликвидаций за период пока нет"}
+              </b>
+              <p>
+                {eventsQuery.data?.streamConnected
+                  ? "События поступают в реальном времени; история накапливается после запуска мониторинга."
+                  : "Подключаемся к потоку Binance Futures. События появятся после подключения."}
+              </p>
+            </div>
+          ) : (
+            <div className="liquidation-list">
+              {visibleEvents.map((event) => (
+                <LiquidationRow key={event.id} event={event} />
+              ))}
+            </div>
+          )}
+        </div>
+        <div className="liquidation-feed-footer">
+          <span>
+            <span
+              className={`live-dot ${eventsQuery.data?.streamConnected ? "" : "offline"}`}
+            />
+            {eventsQuery.data?.streamConnected
+              ? "ПОТОК BINANCE ПОДКЛЮЧЁН"
+              : "ПОДКЛЮЧЕНИЕ К BINANCE"}
+          </span>
+          <span>
+            {PERIODS.find((period) => period.value === draft.period)?.label} · ранг{" "}
+            {rankRangeLabel(draft.rankLimit)}
+          </span>
+        </div>
+      </section>
+    </div>
+  );
+}

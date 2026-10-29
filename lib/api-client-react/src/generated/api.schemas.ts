@@ -151,6 +151,104 @@ export interface Alert {
   telegramSent: boolean;
 }
 
+export type LiquidationEventSide = typeof LiquidationEventSide[keyof typeof LiquidationEventSide];
+
+
+export const LiquidationEventSide = {
+  long: 'long',
+  short: 'short',
+} as const;
+
+export interface LiquidationEvent {
+  id: string;
+  symbol: string;
+  name: string;
+  /** @minimum 1 */
+  rank: number;
+  side: LiquidationEventSide;
+  /** @minimum 0 */
+  quantity: number;
+  /** @minimum 0 */
+  priceUsd: number;
+  /** @minimum 0 */
+  notionalUsd: number;
+  occurredAt: string;
+}
+
+export interface LiquidationsResponse {
+  events: LiquidationEvent[];
+  streamConnected: boolean;
+}
+
+export type LiquidationSettingsPeriod = typeof LiquidationSettingsPeriod[keyof typeof LiquidationSettingsPeriod];
+
+
+export const LiquidationSettingsPeriod = {
+  '15m': '15m',
+  '1h': '1h',
+  '4h': '4h',
+  '1d': '1d',
+  '1w': '1w',
+} as const;
+
+export type LiquidationSettingsRankLimit = typeof LiquidationSettingsRankLimit[keyof typeof LiquidationSettingsRankLimit];
+
+
+export const LiquidationSettingsRankLimit = {
+  NUMBER_100: 100,
+  NUMBER_200: 200,
+  NUMBER_300: 300,
+  NUMBER_400: 400,
+  NUMBER_1000: 1000,
+  NUMBER_2000: 2000,
+} as const;
+
+export interface LiquidationSettings {
+  period: LiquidationSettingsPeriod;
+  rankLimit: LiquidationSettingsRankLimit;
+  /**
+     * @minimum 0
+     * @maximum 1000000000000
+     */
+  minLargeUsd: number;
+  watchLiquidations: boolean;
+  updatedAt: string;
+}
+
+export type LiquidationSettingsInputPeriod = typeof LiquidationSettingsInputPeriod[keyof typeof LiquidationSettingsInputPeriod];
+
+
+export const LiquidationSettingsInputPeriod = {
+  '15m': '15m',
+  '1h': '1h',
+  '4h': '4h',
+  '1d': '1d',
+  '1w': '1w',
+} as const;
+
+export type LiquidationSettingsInputRankLimit = typeof LiquidationSettingsInputRankLimit[keyof typeof LiquidationSettingsInputRankLimit];
+
+
+export const LiquidationSettingsInputRankLimit = {
+  NUMBER_100: 100,
+  NUMBER_200: 200,
+  NUMBER_300: 300,
+  NUMBER_400: 400,
+  NUMBER_1000: 1000,
+  NUMBER_2000: 2000,
+} as const;
+
+export interface LiquidationSettingsInput {
+  period: LiquidationSettingsInputPeriod;
+  rankLimit: LiquidationSettingsInputRankLimit;
+  /**
+     * @minimum 0
+     * @maximum 1000000000000
+     */
+  minLargeUsd: number;
+  watchLiquidations: boolean;
+}
+
 export interface AlertsDashboard {
   marketCoins: number;
   activeRules: number;
