@@ -401,6 +401,8 @@ button, input, select { font: inherit; }
 .table-timeframe:hover { color:#c4e5cf;background:rgba(47,95,63,.22); }
 .table-timeframe.selected { color:#a8e8bd;border-color:rgba(62,201,111,.35);background:rgba(35,103,57,.3); }
 .table-timeframe:focus-visible { outline:2px solid #45e891;outline-offset:1px; }
+.period-enabled-dot { display:inline-block;width:4px;height:4px;margin-left:4px;border-radius:50%;vertical-align:middle;background:rgba(130,149,138,.42); }
+.period-enabled-dot.is-enabled { background:#36e995;box-shadow:0 0 6px rgba(54,233,149,.7); }
 .coin-table-wrap { max-height:540px;overflow:auto;overscroll-behavior:contain;overscroll-behavior-x:contain;-webkit-overflow-scrolling:touch; }
 .coin-table { width:100%;border-collapse:collapse;text-align:left;min-width:520px; }
 .coin-table thead { background:#1d232d; }

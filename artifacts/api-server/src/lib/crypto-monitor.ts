@@ -28,19 +28,25 @@ function getRankBounds(rankLimit: number): { start: number; end: number } {
 
 async function priceTelegramDeliveryStillEnabled(
   telegramUserId: string,
+  period: MarketHistoryPeriod,
   changePct: number,
 ): Promise<boolean> {
   const [settings] = await db
     .select({
       telegramAlertsEnabled: alertSettingsTable.telegramAlertsEnabled,
       watchPrice: alertSettingsTable.watchPrice,
+      changePeriod: alertSettingsTable.changePeriod,
+      changeThresholdsByPeriod: alertSettingsTable.changeThresholdsByPeriod,
       telegramDirection: alertSettingsTable.telegramDirection,
     })
     .from(alertSettingsTable)
     .where(eq(alertSettingsTable.telegramUserId, telegramUserId))
     .limit(1);
 
-  if (!settings?.telegramAlertsEnabled || !settings.watchPrice) return false;
+  if (!settings?.telegramAlertsEnabled) return false;
+  const periodEnabled = settings.changeThresholdsByPeriod?.[period]?.enabled
+    ?? (settings.changePeriod === period && settings.watchPrice);
+  if (!periodEnabled) return false;
   return settings.telegramDirection === "both" ||
     (settings.telegramDirection === "growth" && changePct > 0) ||
     (settings.telegramDirection === "fall" && changePct < 0);
@@ -100,6 +106,7 @@ async function saveAlert(input: {
     });
     if (!await priceTelegramDeliveryStillEnabled(
       input.telegramUserId,
+      input.changePeriod ?? "1d",
       input.changePct ?? 0,
     )) return;
     sent = await sendTelegramPhoto(chat.chatId, photo);
@@ -142,11 +149,16 @@ async function scanPriceMoves(telegramUserId?: string): Promise<void> {
       : await settingsQuery;
     if (settings.length === 0) return;
 
-    const priceRules = settings.filter((item) => item.watchPrice);
+    const allPeriods: MarketHistoryPeriod[] = ["15m", "1h", "4h", "1d", "1w"];
+    const priceRules = settings.flatMap((item) => allPeriods.flatMap((period) => {
+      const periodEnabled = item.changeThresholdsByPeriod?.[period]?.enabled
+        ?? (item.changePeriod === period && item.watchPrice);
+      return periodEnabled ? [{ rule: item, period }] : [];
+    }));
     if (priceRules.length === 0) return;
 
-    const maxRank = Math.max(...priceRules.map((item) => getRankBounds(item.rankLimit).end));
-    const periods = [...new Set(priceRules.map((item) => item.changePeriod as MarketHistoryPeriod))];
+    const maxRank = Math.max(...priceRules.map(({ rule }) => getRankBounds(rule.rankLimit).end));
+    const periods = [...new Set(priceRules.map(({ period }) => period))];
     const snapshots = new Map<MarketHistoryPeriod, Awaited<ReturnType<typeof getMarketCoinMovements>>>();
     await Promise.all(
       periods.map(async (period) => {
@@ -155,9 +167,7 @@ async function scanPriceMoves(telegramUserId?: string): Promise<void> {
     );
     const dayKey = new Date().toISOString().slice(0, 10);
 
-    for (const rule of priceRules) {
-      if (!rule.watchPrice) continue;
-      const period = rule.changePeriod as MarketHistoryPeriod;
+    for (const { rule, period } of priceRules) {
       const snapshot = snapshots.get(period);
       if (!snapshot) continue;
       const threshold = rule.changeThresholdsByPeriod?.[period] ?? {

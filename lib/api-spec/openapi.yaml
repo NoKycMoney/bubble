@@ -396,10 +396,11 @@ components:
         totalMarketCapUsd: { type: number }
     PriceChangeThreshold:
       type: object
-      required: [fromPct, toPct]
+      required: [fromPct, toPct, enabled]
       properties:
         fromPct: { type: number, minimum: 0, maximum: 100 }
         toPct: { type: number, minimum: 0.1, maximum: 100 }
+        enabled: { type: boolean }
     PriceChangeThresholdsByPeriod:
       type: object
       required: ["15m", "1h", "4h", "1d", "1w"]

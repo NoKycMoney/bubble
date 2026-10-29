@@ -51,11 +51,11 @@ const router: IRouter = Router();
 const CHANGE_PERIODS = ["15m", "1h", "4h", "1d", "1w"] as const;
 type ChangePeriod = (typeof CHANGE_PERIODS)[number];
 const DEFAULT_THRESHOLDS_BY_PERIOD: PriceChangeThresholdsByPeriod = {
-  "15m": { fromPct: 0, toPct: 100 },
-  "1h": { fromPct: 0, toPct: 100 },
-  "4h": { fromPct: 0, toPct: 100 },
-  "1d": { fromPct: 0, toPct: 100 },
-  "1w": { fromPct: 0, toPct: 100 },
+  "15m": { fromPct: 0, toPct: 100, enabled: false },
+  "1h": { fromPct: 0, toPct: 100, enabled: false },
+  "4h": { fromPct: 0, toPct: 100, enabled: false },
+  "1d": { fromPct: 0, toPct: 100, enabled: false },
+  "1w": { fromPct: 0, toPct: 100, enabled: false },
 };
 
 function isChangePeriod(value: string): value is ChangePeriod {
@@ -67,10 +67,22 @@ function normalizeThresholdsByPeriod(
   selectedPeriod: ChangePeriod,
   legacyFromPct: number,
   legacyToPct: number,
+  legacyWatchPrice: boolean,
 ): PriceChangeThresholdsByPeriod {
-  const thresholds = { ...DEFAULT_THRESHOLDS_BY_PERIOD, ...stored };
-  if (!stored?.[selectedPeriod]) {
-    thresholds[selectedPeriod] = { fromPct: legacyFromPct, toPct: legacyToPct };
+  const thresholds = { ...DEFAULT_THRESHOLDS_BY_PERIOD };
+  for (const period of CHANGE_PERIODS) {
+    const previous = stored?.[period];
+    thresholds[period] = {
+      fromPct: previous?.fromPct ?? (period === selectedPeriod
+        ? legacyFromPct
+        : DEFAULT_THRESHOLDS_BY_PERIOD[period].fromPct),
+      toPct: previous?.toPct ?? (period === selectedPeriod
+        ? legacyToPct
+        : DEFAULT_THRESHOLDS_BY_PERIOD[period].toPct),
+      enabled: typeof previous?.enabled === "boolean"
+        ? previous.enabled
+        : period === selectedPeriod && legacyWatchPrice,
+    };
   }
   return thresholds;
 }
@@ -82,6 +94,7 @@ function normalizeAlertSettings(settings: DbAlertSettings) {
     changePeriod,
     settings.changeThresholdFromPct,
     settings.changeThresholdToPct,
+    settings.watchPrice,
   );
   const activeThreshold = changeThresholdsByPeriod[changePeriod];
   const hasCustomPriceFilter = changePeriod !== "1d"
@@ -99,6 +112,7 @@ function normalizeAlertSettings(settings: DbAlertSettings) {
     changePeriod,
     changeSortMode,
     changeThresholdsByPeriod,
+    watchPrice: activeThreshold.enabled,
     changeThresholdFromPct: activeThreshold.fromPct,
     changeThresholdToPct: activeThreshold.toPct,
   };
@@ -248,6 +262,7 @@ router.put("/settings", async (req, res): Promise<void> => {
     input.data.changePeriod,
     input.data.changeThresholdFromPct,
     input.data.changeThresholdToPct,
+    input.data.watchPrice,
   );
   const invalidPeriod = CHANGE_PERIODS.find(period =>
     changeThresholdsByPeriod[period].fromPct > changeThresholdsByPeriod[period].toPct,
@@ -265,6 +280,7 @@ router.put("/settings", async (req, res): Promise<void> => {
     changeThresholdFromPct: selectedThreshold.fromPct,
     changeThresholdToPct: selectedThreshold.toPct,
     changeThresholdsByPeriod,
+    watchPrice: selectedThreshold.enabled,
     watchLiquidations: false,
   };
   const [settings] = await db
@@ -287,8 +303,13 @@ router.put("/settings", async (req, res): Promise<void> => {
       previousSettings.changePeriod as ChangePeriod,
       previousSettings.changeThresholdFromPct,
       previousSettings.changeThresholdToPct,
+      previousSettings.watchPrice,
     )) !== JSON.stringify(changeThresholdsByPeriod);
-  if (settings.telegramAlertsEnabled && settings.watchPrice && alertRulesChanged) {
+  if (
+    settings.telegramAlertsEnabled
+    && Object.values(changeThresholdsByPeriod).some((threshold) => threshold.enabled)
+    && alertRulesChanged
+  ) {
     void scanPriceMovesNow(userId);
   }
 
@@ -428,11 +449,13 @@ router.get("/alerts/dashboard", async (req, res): Promise<void> => {
     .where(eq(telegramChatsTable.telegramUserId, userId))
     .limit(1);
   const bitcoin = snapshot.coins.find((coin) => coin.symbol === "BTC");
+  const activePriceRules = Object.values(normalizeAlertSettings(settings).changeThresholdsByPeriod)
+    .filter((threshold) => threshold.enabled).length;
 
   res.json(
     GetAlertsDashboardResponse.parse({
       marketCoins: snapshot.coins.length,
-      activeRules: Number(settings.watchPrice),
+      activeRules: activePriceRules,
       alertsToday: todayCount?.value ?? 0,
       telegramConnected: Boolean(chat),
       bitcoinChangePct: bitcoin?.change24h ?? 0,

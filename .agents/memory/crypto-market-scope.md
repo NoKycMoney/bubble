@@ -10,7 +10,9 @@ description: Product constraints for Binance instruments, price/liquidation sign
 - Price-signal filters are All/Growth/Fall; they sort by strongest move and persist the Telegram direction, while opposite-direction alerts remain app-only.
 - Send Telegram price alerts as image cards modeled on the user's reference, with the percentage aligned to the right edge.
 - Keep the price-signal results area a stable height across period and direction changes so changing signal counts do not shift the settings below.
-- Each timeframe keeps its own From/To price range; reset changes only the selected timeframe to 0–100% and preserves the other ranges.
+- Keep each timeframe's From/To range and price-alert enablement independent; resetting the range changes only the selected timeframe to 0–100%.
+  **Why:** The user explicitly asked for notifications to be enabled or disabled separately per timeframe.
+  **How to apply:** The toggle below the timeframe selector changes only the selected period. When converting legacy settings, preserve the old toggle for its saved period and leave other periods off.
 - Bubble mode shares the market range, period, change bounds, and direction filters; stronger absolute changes render above weaker bubbles, with symbol fallbacks for missing logos.
 - Collect live Binance USDⓈ-M liquidation events for ranked assets, retain the rolling eight-day window, and let each user choose the period, All or cumulative Top-10/100/200/400/500, large-event threshold, and Telegram delivery size (All/Large/Small). Auto mode uses each coin's rolling seven-day 90th percentile after 20 samples; before that, and in manual mode, use the user's entered threshold.
 - In liquidation settings, show the manual threshold input only when per-coin auto mode is off, and provide a “Сохранить правила” button.

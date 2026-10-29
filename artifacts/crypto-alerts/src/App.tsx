@@ -61,6 +61,7 @@ type MovementPeriod = Exclude<TablePeriod, '1d'>;
 type ChangeSortMode = 'marketCap' | 'gainToLoss' | 'lossToGain';
 type MovementChangeMaps = Record<MovementPeriod, Map<number, number | null>>;
 type PeriodThreshold = AlertSettings['changeThresholdsByPeriod'][TablePeriod];
+type PeriodThresholdRange = Pick<PeriodThreshold, 'fromPct' | 'toPct'>;
 const TABLE_PERIODS: { value: TablePeriod; label: string; column: string }[] = [
   { value: '15m', label: '15 мин', column: '15М' },
   { value: '1h', label: '1 час', column: '1Ч' },
@@ -69,11 +70,11 @@ const TABLE_PERIODS: { value: TablePeriod; label: string; column: string }[] = [
   { value: '1w', label: '7 дней', column: '7Д' },
 ];
 const DEFAULT_THRESHOLDS_BY_PERIOD: AlertSettings['changeThresholdsByPeriod'] = {
-  '15m': { fromPct: 0, toPct: 100 },
-  '1h': { fromPct: 0, toPct: 100 },
-  '4h': { fromPct: 0, toPct: 100 },
-  '1d': { fromPct: 10, toPct: 100 },
-  '1w': { fromPct: 0, toPct: 100 },
+  '15m': { fromPct: 0, toPct: 100, enabled: false },
+  '1h': { fromPct: 0, toPct: 100, enabled: false },
+  '4h': { fromPct: 0, toPct: 100, enabled: false },
+  '1d': { fromPct: 10, toPct: 100, enabled: true },
+  '1w': { fromPct: 0, toPct: 100, enabled: false },
 };
 function getChangeForPeriod(coin: Pick<MarketCoin, 'rank' | 'change24h'>, period: TablePeriod, changes: MovementChangeMaps) {
   return period === '1d' ? coin.change24h : changes[period].get(coin.rank);
@@ -112,7 +113,7 @@ function settingsInput(settings: AlertSettings) {
     changeThresholdFromPct: Number(selectedThreshold.fromPct),
     changeThresholdToPct: Number(selectedThreshold.toPct),
     changeThresholdsByPeriod: settings.changeThresholdsByPeriod,
-    watchPrice: settings.watchPrice,
+    watchPrice: selectedThreshold.enabled,
     savePriceHistory: settings.savePriceHistory,
     telegramAlertsEnabled: settings.telegramAlertsEnabled,
     telegramDirection: settings.telegramDirection,
@@ -367,6 +368,7 @@ function AppHome() {
         changeSortMode: 'gainToLoss',
         changeThresholdFromPct: threshold.fromPct,
         changeThresholdToPct: threshold.toPct,
+        watchPrice: threshold.enabled,
       };
     });
     setSortPeriod(period);
@@ -385,17 +387,32 @@ function AppHome() {
         ? {
             changeThresholdFromPct: threshold.fromPct,
             changeThresholdToPct: threshold.toPct,
+            watchPrice: threshold.enabled,
           }
         : {}),
     }));
     setSavedNotice(false);
     if (activateFilter) setSortMode('gainToLoss');
   };
-  const updatePeriodThreshold = (period: TablePeriod, field: keyof PeriodThreshold, value: number) => {
+  const updatePeriodThreshold = (period: TablePeriod, field: keyof PeriodThresholdRange, value: number) => {
     setPeriodThresholds(period, {
       ...draft.changeThresholdsByPeriod[period],
       [field]: value,
     });
+  };
+  const setCurrentPeriodEnabled = (enabled: boolean) => {
+    setDraft(current => ({
+      ...current,
+      watchPrice: enabled,
+      changeThresholdsByPeriod: {
+        ...current.changeThresholdsByPeriod,
+        [current.changePeriod]: {
+          ...current.changeThresholdsByPeriod[current.changePeriod],
+          enabled,
+        },
+      },
+    }));
+    setSavedNotice(false);
   };
   const persistSettings = (
     telegramAlertsEnabled: boolean,
@@ -508,7 +525,11 @@ function AppHome() {
     patch('changeSortMode', mode);
   };
   const resetPriceChangeFilter = (period: TablePeriod = draft.changePeriod) => {
-    setPeriodThresholds(period, { fromPct: 0, toPct: 100 }, false);
+    setPeriodThresholds(period, {
+      ...draft.changeThresholdsByPeriod[period],
+      fromPct: 0,
+      toPct: 100,
+    }, false);
   };
   const toggleTelegramAlerts = () => {
     if (!connected && !draft.telegramAlertsEnabled) return;
@@ -640,7 +661,11 @@ function AppHome() {
       onTopRankChange={setTopRankLimit}
       onPeriodChange={selectChangePeriod}
       onFeedFilterChange={selectFeedFilter}
-      onThresholdsApply={(fromPct, toPct) => setPeriodThresholds(sortPeriod, { fromPct, toPct })}
+       onThresholdsApply={(fromPct, toPct) => setPeriodThresholds(sortPeriod, {
+         ...draft.changeThresholdsByPeriod[sortPeriod],
+         fromPct,
+         toPct,
+       })}
       onClose={() => setBubbleMode(false)}
     />}
     <header className="topbar">
@@ -876,15 +901,20 @@ function AppHome() {
             {settings.isLoading ? <div className="settings-skeleton"><i /><i /><i /><i /></div> : <div className="settings-form">
               <div className="field-block"><div className="field-top"><label>Изменение цены</label><span className="field-context">за {TABLE_PERIODS.find(period => period.value === draft.changePeriod)?.label ?? '1 день'}</span></div>
               <div className="table-timeframes settings-timeframes" role="group" aria-label="Период порога сигнала">
-                {TABLE_PERIODS.map(period => <button key={period.value} type="button" className={`table-timeframe${draft.changePeriod === period.value ? ' selected' : ''}`} aria-pressed={draft.changePeriod === period.value} title={period.label} onClick={() => selectChangePeriod(period.value)} data-testid={`button-alert-period-${period.value}`}>{period.label}</button>)}
+                {TABLE_PERIODS.map(period => {
+                  const periodEnabled = draft.changeThresholdsByPeriod[period.value].enabled;
+                  return <button key={period.value} type="button" className={`table-timeframe${draft.changePeriod === period.value ? ' selected' : ''}`} aria-pressed={draft.changePeriod === period.value} title={period.label} onClick={() => selectChangePeriod(period.value)} data-testid={`button-alert-period-${period.value}`} data-alert-enabled={periodEnabled}>
+                    {period.label}<span className={`period-enabled-dot${periodEnabled ? ' is-enabled' : ''}`} aria-hidden="true" />
+                  </button>;
+                })}
               </div>
               <div className="price-filter-actions"><button className="reset-price-filter" type="button" onClick={() => resetPriceChangeFilter()} title="Сбросить только значения «От» и «До»" data-testid="button-reset-price-filter"><RotateCcw size={12} />Сброс</button></div>
               <div className="threshold-range">
                 <label className="threshold-endpoint"><span>От</span><div className="input-shell"><input aria-label="Изменение цены от" type="number" min="0" max="100" step="0.1" value={selectedSettingsThresholds.fromPct} onChange={event => { const input = event.currentTarget; const normalized = withoutLeadingZeros(input.value); if (normalized !== input.value) input.value = normalized; updatePeriodThreshold(draft.changePeriod, 'fromPct', Number(normalized) || 0); }} data-testid="input-price-threshold-from" /><span>%</span></div></label>
                 <label className="threshold-endpoint"><span>До</span><div className="input-shell"><input aria-label="Изменение цены до" type="number" min="0.1" max="100" step="0.1" value={selectedSettingsThresholds.toPct} onChange={event => { const input = event.currentTarget; const normalized = withoutLeadingZeros(input.value); if (normalized !== input.value) input.value = normalized; updatePeriodThreshold(draft.changePeriod, 'toPct', Number(normalized) || 0); }} data-testid="input-price-threshold-to" /><span>%</span></div></label>
-              </div><p className="field-help">Сохраняет отдельный диапазон для каждого периода</p>{invalidThresholdPeriod && <p className="save-error" role="alert">Проверьте диапазон процентов за период {invalidThresholdPeriod.label}.</p>}</div>
+              </div><p className="field-help">Порог и переключатель настраиваются отдельно для каждого периода</p>{invalidThresholdPeriod && <p className="save-error" role="alert">Проверьте диапазон процентов за период {invalidThresholdPeriod.label}.</p>}</div>
               <div className="rule-separator" />
-              <ToggleRow title="Движение цены" detail={`${rankRangeLabel(range)} · ${TABLE_PERIODS.find(period => period.value === draft.changePeriod)?.label ?? '1 день'} · ±${number(selectedSettingsThresholds.fromPct, language)}–${number(selectedSettingsThresholds.toPct, language)}%`} checked={draft.watchPrice} onChange={value => patch('watchPrice', value)} testId="toggle-price-watch" />
+              <ToggleRow title="Движение цены" detail={`${rankRangeLabel(range)} · ${TABLE_PERIODS.find(period => period.value === draft.changePeriod)?.label ?? '1 день'} · ±${number(selectedSettingsThresholds.fromPct, language)}–${number(selectedSettingsThresholds.toPct, language)}%`} checked={selectedSettingsThresholds.enabled} onChange={setCurrentPeriodEnabled} testId="toggle-price-watch" />
                <button className="save-button" type="button" disabled={updateSettings.isPending || !settings.data || thresholdInvalid} onClick={save} data-testid="button-save-settings">
                  {updateSettings.isPending ? <><span className="button-loader" /> Сохраняем</> : savedNotice ? <><Check size={16} /> Сохранено</> : <>Сохранить правила <ChevronDown size={16} className="save-arrow" /></>}
                </button>

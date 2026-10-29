@@ -2,7 +2,7 @@ import { pgTable, text, integer, real, boolean, timestamp, uniqueIndex, index, j
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod/v4";
 
-export type PriceChangeThreshold = { fromPct: number; toPct: number };
+export type PriceChangeThreshold = { fromPct: number; toPct: number; enabled: boolean };
 export type PriceChangeThresholdsByPeriod = Record<
   "15m" | "1h" | "4h" | "1d" | "1w",
   PriceChangeThreshold

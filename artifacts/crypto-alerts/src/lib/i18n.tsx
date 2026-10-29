@@ -132,7 +132,7 @@ const translations: Record<string, string> = {
   "Сброс": "Reset",
   "От": "From",
   "До": "To",
-  "Сохраняет отдельный диапазон для каждого периода": "Saves a separate range for each period",
+  "Порог и переключатель настраиваются отдельно для каждого периода": "The threshold and toggle are configured separately for each period",
   "Проверьте диапазон процентов за период": "Check the percentage range for",
   "Движение цены": "Price movement",
   "Сохраняем": "Saving",

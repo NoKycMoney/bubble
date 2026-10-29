@@ -17,4 +17,5 @@ export interface PriceChangeThreshold {
      * @maximum 100
      */
   toPct: number;
+  enabled: boolean;
 }
