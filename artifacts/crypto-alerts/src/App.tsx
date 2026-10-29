@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { QueryClient, QueryClientProvider, useQueryClient } from '@tanstack/react-query';
-import { Activity, ArrowDownRight, ArrowUpRight, Bell, Check, ChevronDown, CircleAlert, Clock3, Coins, Play, Send, ShieldCheck, SlidersHorizontal, Square, TrendingUp } from 'lucide-react';
+import { Activity, ArrowDownRight, ArrowUpRight, Bell, Check, ChevronDown, CircleAlert, Clock3, Coins, Play, RotateCcw, Send, ShieldCheck, Square, TrendingUp } from 'lucide-react';
 import { Alert, AlertSettings } from '@workspace/api-client-react';
 import type { GetMarketCoinMovementsParams, MarketCoin } from '@workspace/api-client-react';
 import BubbleMode from '@/components/BubbleMode';
@@ -129,7 +129,6 @@ function AppHome() {
   const [sortMode, setSortMode] = useState<ChangeSortMode>('marketCap');
   const [sortPeriod, setSortPeriod] = useState<TablePeriod>('1d');
   const [feedFilter, setFeedFilter] = useState<'all' | 'growth' | 'fall'>('all');
-  const [periodMenuOpen, setPeriodMenuOpen] = useState(false);
   const settingsInitialized = useRef(false);
   const savedSettingsRef = useRef<AlertSettings>(blankSettings);
   const marketRange = marketQueryRange(range);
@@ -259,8 +258,18 @@ function AppHome() {
   };
   const save = () => {
     setSortPeriod(draft.changePeriod);
-    setSortMode('gainToLoss');
+    const hasCustomPriceFilter = draft.changePeriod !== '1d'
+      || draft.changeThresholdFromPct !== 10
+      || draft.changeThresholdToPct !== 100;
+    setSortMode(hasCustomPriceFilter ? 'gainToLoss' : 'marketCap');
     persistSettings(draft.telegramAlertsEnabled, true);
+  };
+  const resetPriceChangeFilter = () => {
+    patch('changeThresholdFromPct', 10);
+    patch('changeThresholdToPct', 100);
+    patch('changePeriod', '1d');
+    setSortPeriod('1d');
+    setSortMode('marketCap');
   };
   const toggleTelegramAlerts = () => {
     if (!connected && !draft.telegramAlertsEnabled) return;
@@ -409,18 +418,15 @@ function AppHome() {
 
         <aside className="settings-column">
           <section className="panel settings-panel rise-in">
-            <div className="section-heading"><div><span className="section-kicker">НАСТРОЙКИ</span><h2>Порог сигнала</h2></div><div className="settings-period-control">
-              <button className="settings-icon" type="button" aria-label="Выбрать период ценового сигнала" aria-haspopup="menu" aria-expanded={periodMenuOpen} onClick={() => setPeriodMenuOpen(open => !open)} data-testid="button-alert-period">
-                <SlidersHorizontal size={17} />
-              </button>
-              {periodMenuOpen && <div className="period-menu" role="menu" aria-label="Период изменения цены">{TABLE_PERIODS.map(period => <button key={period.value} type="button" role="menuitemradio" aria-checked={draft.changePeriod === period.value} className={draft.changePeriod === period.value ? 'selected' : ''} onClick={() => { patch('changePeriod', period.value); setSortPeriod(period.value); setSortMode('gainToLoss'); setPeriodMenuOpen(false); }} data-testid={`button-alert-period-${period.value}`}>{period.label}{draft.changePeriod === period.value && <Check size={14} />}</button>)}</div>}
-            </div></div>
+            <div className="section-heading"><div><span className="section-kicker">НАСТРОЙКИ</span><h2>Порог сигнала</h2></div></div>
             {settings.isError && <QueryError text="Настройки не загружены. Можно изменить значения и сохранить." retry={() => void settings.refetch()} />}
             {settings.isLoading ? <div className="settings-skeleton"><i /><i /><i /><i /></div> : <div className="settings-form">
               <div className="field-block"><div className="field-top"><label>Изменение цены</label><span className="field-context">за {TABLE_PERIODS.find(period => period.value === draft.changePeriod)?.label ?? '1 день'}</span></div><div className="threshold-range">
                 <label className="threshold-endpoint"><span>От</span><div className="input-shell"><input aria-label="Изменение цены от" type="number" min="0.1" max="100" step="0.1" value={draft.changeThresholdFromPct} onChange={event => { const input = event.currentTarget; const normalized = withoutLeadingZeros(input.value); if (normalized !== input.value) input.value = normalized; patch('changeThresholdFromPct', Number(normalized) || 0); setSortMode('gainToLoss'); }} data-testid="input-price-threshold-from" /><span>%</span></div></label>
                 <label className="threshold-endpoint"><span>До</span><div className="input-shell"><input aria-label="Изменение цены до" type="number" min="0.1" max="100" step="0.1" value={draft.changeThresholdToPct} onChange={event => { const input = event.currentTarget; const normalized = withoutLeadingZeros(input.value); if (normalized !== input.value) input.value = normalized; patch('changeThresholdToPct', Number(normalized) || 0); setSortMode('gainToLoss'); }} data-testid="input-price-threshold-to" /><span>%</span></div></label>
-              </div><p className="field-help">Фильтрует таблицу и сигналы за выбранный период</p>{draft.changeThresholdFromPct > draft.changeThresholdToPct && <p className="save-error" role="alert">Значение «От» не может быть больше значения «До».</p>}</div>
+              </div><p className="field-help">Фильтрует таблицу и сигналы за выбранный период</p><div className="table-timeframes settings-timeframes" role="group" aria-label="Период порога сигнала">
+                {TABLE_PERIODS.map(period => <button key={period.value} type="button" className={`table-timeframe${draft.changePeriod === period.value ? ' selected' : ''}`} aria-pressed={draft.changePeriod === period.value} title={period.label} onClick={() => { patch('changePeriod', period.value); setSortPeriod(period.value); setSortMode('gainToLoss'); }} data-testid={`button-alert-period-${period.value}`}>{period.label}</button>)}
+              </div><div className="price-filter-actions"><button className="reset-price-filter" type="button" onClick={resetPriceChangeFilter} title="Вернуть порог 10–100% и период 1 день; остальные настройки не изменятся" data-testid="button-reset-price-filter"><RotateCcw size={12} />Сброс</button></div>{draft.changeThresholdFromPct > draft.changeThresholdToPct && <p className="save-error" role="alert">Значение «От» не может быть больше значения «До».</p>}</div>
               <div className="rule-separator" />
               <ToggleRow title="Движение цены" detail={`${rankRangeLabel(range)} · ${TABLE_PERIODS.find(period => period.value === draft.changePeriod)?.label ?? '1 день'} · ±${number(draft.changeThresholdFromPct)}–${number(draft.changeThresholdToPct)}%`} checked={draft.watchPrice} onChange={value => patch('watchPrice', value)} testId="toggle-price-watch" />
                <button className="save-button" type="button" disabled={updateSettings.isPending || !settings.data || thresholdInvalid} onClick={save} data-testid="button-save-settings">
