@@ -1,1 +1,1 @@
-- [Crypto alert product scope](crypto-market-scope.md) — Binance USDT-M, Telegram controls, per-user settings, independent timeframe alerts, and privacy-safe visitor counts.
+- [Crypto alert product scope](crypto-market-scope.md) — Binance USDT-M, Telegram controls, independent timeframe alerts, exact liquidation prices, and privacy-safe visitor counts.

@@ -1,6 +1,7 @@
 import {
   index,
   boolean,
+  doublePrecision,
   integer,
   pgTable,
   real,
@@ -40,7 +41,8 @@ export const liquidationEventsTable = pgTable(
     rank: integer("rank").notNull(),
     side: text("side").$type<"long" | "short">().notNull(),
     quantity: real("quantity").notNull(),
-    priceUsd: real("price_usd").notNull(),
+    priceUsd: doublePrecision("price_usd").notNull(),
+    priceUsdExact: text("price_usd_exact"),
     notionalUsd: real("notional_usd").notNull(),
     occurredAt: timestamp("occurred_at", { withTimezone: true }).notNull(),
     receivedAt: timestamp("received_at", { withTimezone: true }).notNull().defaultNow(),

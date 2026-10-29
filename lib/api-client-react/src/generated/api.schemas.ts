@@ -179,6 +179,8 @@ export interface LiquidationEvent {
   quantity: number;
   /** @minimum 0 */
   priceUsd: number;
+  /** @nullable */
+  priceUsdExact: string | null;
   /** @minimum 0 */
   notionalUsd: number;
   occurredAt: string;

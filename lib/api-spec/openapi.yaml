@@ -340,7 +340,7 @@ components:
         telegramSent: { type: boolean }
     LiquidationEvent:
       type: object
-      required: [id, symbol, name, rank, side, quantity, priceUsd, notionalUsd, occurredAt, thresholdUsd, thresholdSource, thresholdSampleCount, isLarge]
+      required: [id, symbol, name, rank, side, quantity, priceUsd, priceUsdExact, notionalUsd, occurredAt, thresholdUsd, thresholdSource, thresholdSampleCount, isLarge]
       properties:
         id: { type: string }
         symbol: { type: string }
@@ -349,6 +349,7 @@ components:
         side: { type: string, enum: [long, short] }
         quantity: { type: number, minimum: 0 }
         priceUsd: { type: number, minimum: 0 }
+        priceUsdExact: { type: ["string", "null"] }
         notionalUsd: { type: number, minimum: 0 }
         occurredAt: { type: string, format: date-time }
         thresholdUsd: { type: number, minimum: 0 }

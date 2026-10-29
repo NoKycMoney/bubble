@@ -16,6 +16,9 @@ description: Product constraints for Binance instruments, price/liquidation sign
 - Bubble mode shares the market range, period, change bounds, and direction filters; stronger absolute changes render above weaker bubbles, with symbol fallbacks for missing logos.
 - Collect live Binance USDⓈ-M liquidation events for ranked assets, retain the rolling eight-day window, and let each user choose the period, All or cumulative Top-10/100/200/400/500, large-event threshold, and Telegram delivery size (All/Large/Small). Auto mode uses each coin's rolling seven-day 90th percentile after 20 samples; before that, and in manual mode, use the user's entered threshold.
 - In liquidation settings, show the manual threshold input only when per-coin auto mode is off, and provide a “Сохранить правила” button.
+- Preserve the exchange-reported liquidation price in Telegram alerts and app history; do not round it to cents. Keep numeric precision for calculations and the source decimal text for display.
+  **Why:** The user explicitly corrected the rounded price shown in the liquidation message.
+  **How to apply:** Use the original Binance price string for display when available; older history may only contain the previously rounded numeric value.
 - The logo subtitle shows “BINANCE СИГНАЛЫ” on the Signals tab and “BINANCE ЛИКВИДАЦИИ” on the Liquidations tab; keep the bot username inside the profile, not the header.
 - Bubble mode is off by default; users enable it from the market screen.
 - Provide a Russian/English header switch; translate the interface and persist the chosen language on the device.

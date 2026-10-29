@@ -96,12 +96,31 @@ function formatUsd(value: number): string {
   }).format(value);
 }
 
+function formatPriceUsd(value: number, exactValue?: string | null): string {
+  const source = exactValue && Number.isFinite(Number(exactValue)) && Number(exactValue) > 0
+    ? exactValue
+    : Math.abs(value).toString();
+  const [coefficient, exponentValue] = source.toLowerCase().split("e");
+  const fractionLength = coefficient.split(".")[1]?.length ?? 0;
+  const fractionDigits = Math.max(
+    0,
+    Math.min(20, fractionLength - Number(exponentValue ?? 0)),
+  );
+  return new Intl.NumberFormat("en-US", {
+    style: "currency",
+    currency: "USD",
+    minimumFractionDigits: fractionDigits,
+    maximumFractionDigits: fractionDigits,
+  }).format(value);
+}
+
 function formatTelegramLiquidation(event: {
   symbol: string;
   name: string;
   rank: number;
   side: "long" | "short";
   priceUsd: number;
+  priceUsdExact: string;
   notionalUsd: number;
   occurredAt: Date;
   thresholdUsd: number;
@@ -126,7 +145,7 @@ function formatTelegramLiquidation(event: {
           ? "ручной резерв до накопления истории"
           : "вручную"
     }`,
-    `Цена: ${formatUsd(event.priceUsd)}`,
+    `Цена: ${formatPriceUsd(event.priceUsd, event.priceUsdExact)}`,
     `Время UTC: ${time}`,
   ].join("\n");
 }
@@ -139,6 +158,7 @@ async function sendLiquidationAlerts(event: {
   side: "long" | "short";
   quantity: number;
   priceUsd: number;
+  priceUsdExact: string;
   notionalUsd: number;
   occurredAt: Date;
 }): Promise<void> {
@@ -254,6 +274,7 @@ async function handleForceOrder(messageText: string): Promise<void> {
   if (!asset) return;
 
   const averagePrice = Number(order.ap);
+  const priceUsdExact = averagePrice > 0 ? order.ap : order.p;
   const priceUsd = averagePrice > 0 ? averagePrice : Number(order.p);
   const filledQuantity = Number(order.z);
   const quantity = filledQuantity > 0 ? filledQuantity : Number(order.q);
@@ -262,6 +283,7 @@ async function handleForceOrder(messageText: string): Promise<void> {
   if (
     !Number.isFinite(priceUsd) ||
     priceUsd <= 0 ||
+    !priceUsdExact ||
     !Number.isFinite(quantity) ||
     quantity <= 0 ||
     !Number.isFinite(notionalUsd) ||
@@ -281,6 +303,7 @@ async function handleForceOrder(messageText: string): Promise<void> {
     side: order.S === "SELL" ? "long" as const : "short" as const,
     quantity,
     priceUsd,
+    priceUsdExact,
     notionalUsd,
     occurredAt,
   };

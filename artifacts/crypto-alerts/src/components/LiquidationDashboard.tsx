@@ -75,6 +75,22 @@ function usd(value: number, language: AppLanguage): string {
   }).format(value);
 }
 
+function assetPriceUsd(value: number, exactValue: string | null, language: AppLanguage): string {
+  if (!exactValue) return usd(value, language);
+  const [coefficient, exponentValue] = exactValue.toLowerCase().split("e");
+  const fractionLength = coefficient.split(".")[1]?.length ?? 0;
+  const fractionDigits = Math.max(
+    0,
+    Math.min(20, fractionLength - Number(exponentValue ?? 0)),
+  );
+  return new Intl.NumberFormat(language === "en" ? "en-US" : "ru-RU", {
+    style: "currency",
+    currency: "USD",
+    minimumFractionDigits: fractionDigits,
+    maximumFractionDigits: fractionDigits,
+  }).format(value);
+}
+
 function signalTime(value: string, language: AppLanguage): string {
   const time = new Date(value);
   if (Number.isNaN(time.getTime())) return "—";
@@ -102,7 +118,7 @@ function LiquidationRow({ event, language }: { event: LiquidationEvent; language
           <b className="liquidation-size">{usd(event.notionalUsd, language)}</b>
         </div>
         <p>
-          Ликвидация {isLong ? "лонгов" : "шортов"} · цена {usd(event.priceUsd, language)}
+          Ликвидация {isLong ? "лонгов" : "шортов"} · цена {assetPriceUsd(event.priceUsd, event.priceUsdExact, language)}
         </p>
         <div className="liquidation-meta">
           <span>Ранг #{event.rank}</span>

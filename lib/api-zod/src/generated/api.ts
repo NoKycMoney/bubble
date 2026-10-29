@@ -155,6 +155,7 @@ export const ListLiquidationsResponse = zod.object({
   "side": zod.enum(['long', 'short']),
   "quantity": zod.number().min(listLiquidationsResponseEventsItemQuantityMin),
   "priceUsd": zod.number().min(listLiquidationsResponseEventsItemPriceUsdMin),
+  "priceUsdExact": zod.string().nullable(),
   "notionalUsd": zod.number().min(listLiquidationsResponseEventsItemNotionalUsdMin),
   "occurredAt": zod.coerce.date(),
   "thresholdUsd": zod.number().min(listLiquidationsResponseEventsItemThresholdUsdMin),
