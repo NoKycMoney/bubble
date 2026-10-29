@@ -669,7 +669,7 @@ function AppHome() {
       onClose={() => setBubbleMode(false)}
     />}
     <header className="topbar">
-      <div className="brand"><div className="brand-mark"><img src="/cryptobubbl-logo.webp" alt="" /></div><div><div className="brand-name">Binance<span> Bubble</span></div><small>{dashboardTab === "liquidations" ? "BINANCE ЛИКВИДАЦИИ" : "BINANCE СИГНАЛЫ"}</small></div></div>
+      <div className="brand"><div className="brand-mark"><img src="/cryptobubbl-logo.webp" alt="" /></div><div><div className="brand-name">Crypto<span>Bubbl</span></div><small>{dashboardTab === "liquidations" ? "BINANCE ЛИКВИДАЦИИ" : "BINANCE СИГНАЛЫ"}</small></div></div>
       <div className="topbar-right">
         <div className="language-switch" role="group" aria-label={language === 'ru' ? 'Язык интерфейса' : 'Interface language'}>
           <Globe size={14} aria-hidden="true" />

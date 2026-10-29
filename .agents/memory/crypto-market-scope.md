@@ -19,9 +19,6 @@ description: Product constraints for Binance instruments, price/liquidation sign
 - Preserve the exchange-reported liquidation price in Telegram alerts and app history; do not round it to cents. Keep numeric precision for calculations and the source decimal text for display.
   **Why:** The user explicitly corrected the rounded price shown in the liquidation message.
   **How to apply:** Use the original Binance price string for display when available; older history may only contain the previously rounded numeric value.
-- Keep CryptoBubbl's visual identity aligned with the user's supplied Binance robot artwork: black surfaces, gold/yellow brand accents, and the robot as the logo.
-  **Why:** The user asked to update the Mini App logo and full visual design to match this artwork.
-  **How to apply:** Use gold/yellow as the brand accent while retaining green/red only for market direction and liquidation side.
 - The logo subtitle shows “BINANCE СИГНАЛЫ” on the Signals tab and “BINANCE ЛИКВИДАЦИИ” on the Liquidations tab; keep the bot username inside the profile, not the header.
 - Bubble mode is off by default; users enable it from the market screen.
 - Provide a Russian/English header switch; translate the interface and persist the chosen language on the device.

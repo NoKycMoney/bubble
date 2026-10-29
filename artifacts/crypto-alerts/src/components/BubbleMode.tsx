@@ -576,7 +576,7 @@ function BubbleMode({
       <header className="bubble-topbar">
         <div className="bubble-brand">
           <span className="bubble-brand-mark"><img src="/cryptobubbl-logo.webp" alt="" /></span>
-          <div><span className="bubble-eyebrow">BINANCE BUBBLE · MARKET MAP</span><h1>{selected ? selected.symbol : 'Карта рынка'}</h1></div>
+          <div><span className="bubble-eyebrow">CRYPTO BUBBL · MARKET MAP</span><h1>{selected ? selected.symbol : 'Карта рынка'}</h1></div>
         </div>
         <div className="bubble-range-picker">
           <button
