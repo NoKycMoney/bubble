@@ -607,6 +607,23 @@ export async function startTelegramPolling(): Promise<void> {
   if (!commands) {
     logger.warn({ botUsername: username }, "Failed to register Telegram bot commands");
   }
+  const signalsUrl = miniAppLaunchUrl("signals", "en");
+  if (!signalsUrl) {
+    logger.error("Telegram Mini App URL is not configured; menu button was not updated");
+    return;
+  }
+  const defaultMenuButton = await telegramCall<boolean>("setChatMenuButton", {
+    menu_button: {
+      type: "web_app",
+      text: "Open",
+      web_app: { url: signalsUrl },
+    },
+  });
+  if (!defaultMenuButton) {
+    logger.warn({ botUsername: username }, "Failed to update default Telegram Mini App menu button");
+  } else {
+    logger.info({ botUsername: username }, "Updated default Telegram Mini App menu button");
+  }
   const webhook = await telegramCall<TelegramWebhookInfo>("getWebhookInfo");
   if (webhook?.url) {
     logger.error(

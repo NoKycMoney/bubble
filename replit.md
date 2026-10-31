@@ -58,7 +58,7 @@ Telegram Mini App for tracking ranked cryptocurrency price movements and large l
 ## Gotchas
 
 - Store `TELEGRAM_BOT_TOKEN` only in Replit Secrets; never add it to source or logs.
-- Start the bot with `/start` in Telegram so its chat can receive reports. The Mini App URL comes from `TELEGRAM_MINI_APP_URL` or runtime `REPLIT_DOMAINS`; Telegram may require the deployed domain to be authorized in BotFather.
+- Start the bot with `/start` in Telegram so its chat can receive reports. Set the production Mini App URL explicitly with `TELEGRAM_MINI_APP_URL`; development may use `REPLIT_DEV_DOMAIN` or `REPLIT_DOMAINS`. Telegram may require the deployed domain to be authorized in BotFather.
 - Do not run multiple active long-polling API processes with the same bot token.
 
 ## Pointers
