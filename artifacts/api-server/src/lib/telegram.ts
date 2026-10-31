@@ -34,6 +34,20 @@ interface TelegramBot {
   username?: string;
 }
 
+interface TelegramWebhookInfo {
+  url: string;
+  pending_update_count: number;
+}
+
+const TELEGRAM_COMMANDS = [
+  { command: "start", description: "Open the bot and Mini App" },
+  { command: "signals", description: "Open price-signal settings" },
+  { command: "liquidations", description: "Open liquidation settings" },
+  { command: "start_alerts", description: "Enable alert delivery" },
+  { command: "stop_alerts", description: "Pause alert delivery" },
+  { command: "language", description: "Change language" },
+];
+
 export function getTelegramUsername(): string | null {
   return username;
 }
@@ -581,14 +595,6 @@ export async function startTelegramPolling(): Promise<void> {
   if (!token || pollingStarted) return;
   pollingStarted = true;
 
-  if (process.env.NODE_ENV !== "production") {
-    logger.info(
-      { nodeEnv: process.env.NODE_ENV },
-      "Telegram update polling is disabled outside production",
-    );
-    return;
-  }
-
   const bot = await telegramCall<TelegramBot>("getMe");
   if (!bot) {
     logger.error("Telegram bot authentication failed; polling was not started");
@@ -596,17 +602,25 @@ export async function startTelegramPolling(): Promise<void> {
   }
   username = bot?.username ?? null;
   const commands = await telegramCall<boolean>("setMyCommands", {
-    commands: [
-      { command: "start", description: "Open the bot and Mini App" },
-      { command: "signals", description: "Open price-signal settings" },
-      { command: "liquidations", description: "Open liquidation settings" },
-      { command: "start_alerts", description: "Enable alert delivery" },
-      { command: "stop_alerts", description: "Pause alert delivery" },
-      { command: "language", description: "Change language" },
-    ],
+    commands: TELEGRAM_COMMANDS,
   });
   if (!commands) {
     logger.warn({ botUsername: username }, "Failed to register Telegram bot commands");
+  }
+  const webhook = await telegramCall<TelegramWebhookInfo>("getWebhookInfo");
+  if (webhook?.url) {
+    logger.error(
+      { pendingUpdateCount: webhook.pending_update_count },
+      "Telegram webhook is configured; long polling cannot receive /start updates",
+    );
+    return;
+  }
+  if (process.env.NODE_ENV !== "production") {
+    logger.info(
+      { botUsername: username, nodeEnv: process.env.NODE_ENV },
+      "Telegram update polling is disabled outside production",
+    );
+    return;
   }
 
   while (true) {
