@@ -340,7 +340,7 @@ components:
         telegramSent: { type: boolean }
     LiquidationEvent:
       type: object
-      required: [id, symbol, name, rank, side, quantity, priceUsd, priceUsdExact, notionalUsd, occurredAt, isLarge]
+      required: [id, symbol, name, rank, side, quantity, priceUsd, priceUsdExact, notionalUsd, occurredAt, isAllRange, isLarge, isSmall]
       properties:
         id: { type: string }
         symbol: { type: string }
@@ -352,7 +352,9 @@ components:
         priceUsdExact: { type: ["string", "null"] }
         notionalUsd: { type: number, minimum: 0 }
         occurredAt: { type: string, format: date-time }
+        isAllRange: { type: boolean }
         isLarge: { type: boolean }
+        isSmall: { type: boolean }
     LiquidationsResponse:
       type: object
       required: [events, streamConnected]
@@ -363,11 +365,15 @@ components:
         streamConnected: { type: boolean }
     LiquidationSettings:
       type: object
-      required: [period, rankLimit, manualRangeEnabled, smallRangeFromUsd, smallRangeToUsd, watchLiquidations, deliveryFilter, updatedAt]
+      required: [period, rankLimit, manualRangeEnabled, allRangeFromUsd, allRangeToUsd, largeRangeFromUsd, largeRangeToUsd, smallRangeFromUsd, smallRangeToUsd, watchLiquidations, deliveryFilter, updatedAt]
       properties:
         period: { type: string, enum: ["15m", "1h", "4h", "1d", "1w"] }
         rankLimit: { type: integer, enum: [10, 100, 200, 400, 500, 2000] }
         manualRangeEnabled: { type: boolean }
+        allRangeFromUsd: { type: number, minimum: 0, maximum: 1000000000000 }
+        allRangeToUsd: { type: number, minimum: 0, maximum: 1000000000000 }
+        largeRangeFromUsd: { type: number, minimum: 0, maximum: 1000000000000 }
+        largeRangeToUsd: { type: number, minimum: 0, maximum: 1000000000000 }
         smallRangeFromUsd: { type: number, minimum: 0, maximum: 1000000000000 }
         smallRangeToUsd: { type: number, minimum: 0, maximum: 1000000000000 }
         watchLiquidations: { type: boolean }
@@ -375,11 +381,15 @@ components:
         updatedAt: { type: string, format: date-time }
     LiquidationSettingsInput:
       type: object
-      required: [period, rankLimit, manualRangeEnabled, smallRangeFromUsd, smallRangeToUsd, watchLiquidations, deliveryFilter]
+      required: [period, rankLimit, manualRangeEnabled, allRangeFromUsd, allRangeToUsd, largeRangeFromUsd, largeRangeToUsd, smallRangeFromUsd, smallRangeToUsd, watchLiquidations, deliveryFilter]
       properties:
         period: { type: string, enum: ["15m", "1h", "4h", "1d", "1w"] }
         rankLimit: { type: integer, enum: [10, 100, 200, 400, 500, 2000] }
         manualRangeEnabled: { type: boolean }
+        allRangeFromUsd: { type: number, minimum: 0, maximum: 1000000000000 }
+        allRangeToUsd: { type: number, minimum: 0, maximum: 1000000000000 }
+        largeRangeFromUsd: { type: number, minimum: 0, maximum: 1000000000000 }
+        largeRangeToUsd: { type: number, minimum: 0, maximum: 1000000000000 }
         smallRangeFromUsd: { type: number, minimum: 0, maximum: 1000000000000 }
         smallRangeToUsd: { type: number, minimum: 0, maximum: 1000000000000 }
         watchLiquidations: { type: boolean }

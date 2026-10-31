@@ -23,5 +23,7 @@ export interface LiquidationEvent {
   /** @minimum 0 */
   notionalUsd: number;
   occurredAt: Date;
+  isAllRange: boolean;
   isLarge: boolean;
+  isSmall: boolean;
 }

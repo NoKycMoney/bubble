@@ -175,7 +175,9 @@ export interface LiquidationEvent {
   /** @minimum 0 */
   notionalUsd: number;
   occurredAt: string;
+  isAllRange: boolean;
   isLarge: boolean;
+  isSmall: boolean;
 }
 
 export interface LiquidationsResponse {
@@ -219,6 +221,26 @@ export interface LiquidationSettings {
   period: LiquidationSettingsPeriod;
   rankLimit: LiquidationSettingsRankLimit;
   manualRangeEnabled: boolean;
+  /**
+     * @minimum 0
+     * @maximum 1000000000000
+     */
+  allRangeFromUsd: number;
+  /**
+     * @minimum 0
+     * @maximum 1000000000000
+     */
+  allRangeToUsd: number;
+  /**
+     * @minimum 0
+     * @maximum 1000000000000
+     */
+  largeRangeFromUsd: number;
+  /**
+     * @minimum 0
+     * @maximum 1000000000000
+     */
+  largeRangeToUsd: number;
   /**
      * @minimum 0
      * @maximum 1000000000000
@@ -270,6 +292,26 @@ export interface LiquidationSettingsInput {
   period: LiquidationSettingsInputPeriod;
   rankLimit: LiquidationSettingsInputRankLimit;
   manualRangeEnabled: boolean;
+  /**
+     * @minimum 0
+     * @maximum 1000000000000
+     */
+  allRangeFromUsd: number;
+  /**
+     * @minimum 0
+     * @maximum 1000000000000
+     */
+  allRangeToUsd: number;
+  /**
+     * @minimum 0
+     * @maximum 1000000000000
+     */
+  largeRangeFromUsd: number;
+  /**
+     * @minimum 0
+     * @maximum 1000000000000
+     */
+  largeRangeToUsd: number;
   /**
      * @minimum 0
      * @maximum 1000000000000

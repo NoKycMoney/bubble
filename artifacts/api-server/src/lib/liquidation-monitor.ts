@@ -14,9 +14,9 @@ import {
   classifyLiquidationSize,
   matchesLiquidationSizeFilter,
   type LiquidationSizeCategory,
-  type LiquidationSizeBounds,
+  type LiquidationSizeRanges,
   MIN_VISIBLE_LIQUIDATION_USD,
-  resolveLiquidationSizeBounds,
+  resolveLiquidationSizeRanges,
 } from "./liquidation-size";
 import { sendTelegramText } from "./telegram";
 
@@ -127,14 +127,19 @@ function formatTelegramLiquidation(event: {
   priceUsdExact: string;
   notionalUsd: number;
   occurredAt: Date;
-  sizeCategory: Exclude<LiquidationSizeCategory, "hidden">;
-  sizeBounds: LiquidationSizeBounds;
+  sizeCategory: LiquidationSizeCategory;
+  sizeRanges: LiquidationSizeRanges;
 }): string {
   const sideLabel = event.side === "long" ? "Лонги" : "Шорты";
-  const sizeLabel = event.sizeCategory === "large" ? "Крупная" : "Небольшая";
-  const sizeRange = event.sizeCategory === "small"
-    ? `${formatUsd(event.sizeBounds.minVisibleUsd)}–${formatUsd(event.sizeBounds.smallMaxUsd)}`
-    : `свыше ${formatUsd(event.sizeBounds.smallMaxUsd)}`;
+  const sizeLabel = event.sizeCategory === "large"
+    ? "Крупная"
+    : event.sizeCategory === "small"
+      ? "Небольшая"
+      : "Ликвидация";
+  const activeRange = event.sizeRanges[event.sizeCategory];
+  const sizeRange = activeRange.toUsd === null
+    ? `от ${formatUsd(activeRange.fromUsd)} без верхнего порога`
+    : `${formatUsd(activeRange.fromUsd)}–${formatUsd(activeRange.toUsd)}`;
   const time = new Intl.DateTimeFormat("ru-RU", {
     hour: "2-digit",
     minute: "2-digit",
@@ -170,6 +175,10 @@ async function sendLiquidationAlerts(event: {
       telegramUserId: liquidationSettingsTable.telegramUserId,
       rankLimit: liquidationSettingsTable.rankLimit,
       manualRangeEnabled: liquidationSettingsTable.manualRangeEnabled,
+      allRangeFromUsd: liquidationSettingsTable.allRangeFromUsd,
+      allRangeToUsd: liquidationSettingsTable.allRangeToUsd,
+      largeRangeFromUsd: liquidationSettingsTable.largeRangeFromUsd,
+      largeRangeToUsd: liquidationSettingsTable.largeRangeToUsd,
       smallRangeFromUsd: liquidationSettingsTable.smallRangeFromUsd,
       smallRangeToUsd: liquidationSettingsTable.smallRangeToUsd,
       deliveryFilter: liquidationSettingsTable.deliveryFilter,
@@ -193,17 +202,16 @@ async function sendLiquidationAlerts(event: {
 
   for (const recipient of recipients) {
     const bounds = getRankBounds(recipient.rankLimit);
-    const sizeBounds = resolveLiquidationSizeBounds(
-      recipient.manualRangeEnabled,
-      recipient.smallRangeFromUsd,
-      recipient.smallRangeToUsd,
-    );
-    const sizeCategory = classifyLiquidationSize(event.notionalUsd, sizeBounds);
+    const sizeRanges = resolveLiquidationSizeRanges(recipient);
+    const sizeCategory = classifyLiquidationSize(event.notionalUsd, sizeRanges);
     if (
       event.rank < bounds.start ||
       event.rank > bounds.end ||
-      sizeCategory === "hidden" ||
-      !matchesLiquidationSizeFilter(sizeCategory, recipient.deliveryFilter)
+      !matchesLiquidationSizeFilter(
+        event.notionalUsd,
+        recipient.deliveryFilter,
+        sizeRanges,
+      )
     ) {
       continue;
     }
@@ -236,8 +244,8 @@ async function sendLiquidationAlerts(event: {
         recipient.chatId,
         formatTelegramLiquidation({
           ...event,
-          sizeCategory,
-          sizeBounds,
+          sizeCategory: sizeCategory ?? recipient.deliveryFilter,
+          sizeRanges,
         }),
       );
       if (sent) {

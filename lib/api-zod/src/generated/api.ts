@@ -154,7 +154,9 @@ export const ListLiquidationsResponse = zod.object({
   "priceUsdExact": zod.string().nullable(),
   "notionalUsd": zod.number().min(listLiquidationsResponseEventsItemNotionalUsdMin),
   "occurredAt": zod.coerce.date(),
-  "isLarge": zod.boolean()
+  "isAllRange": zod.boolean(),
+  "isLarge": zod.boolean(),
+  "isSmall": zod.boolean()
 })),
   "streamConnected": zod.boolean()
 })
@@ -163,6 +165,18 @@ export const ListLiquidationsResponse = zod.object({
 /**
  * @summary Get liquidation monitoring preferences
  */
+export const getLiquidationSettingsResponseAllRangeFromUsdMin = 0;
+export const getLiquidationSettingsResponseAllRangeFromUsdMax = 1000000000000;
+
+export const getLiquidationSettingsResponseAllRangeToUsdMin = 0;
+export const getLiquidationSettingsResponseAllRangeToUsdMax = 1000000000000;
+
+export const getLiquidationSettingsResponseLargeRangeFromUsdMin = 0;
+export const getLiquidationSettingsResponseLargeRangeFromUsdMax = 1000000000000;
+
+export const getLiquidationSettingsResponseLargeRangeToUsdMin = 0;
+export const getLiquidationSettingsResponseLargeRangeToUsdMax = 1000000000000;
+
 export const getLiquidationSettingsResponseSmallRangeFromUsdMin = 0;
 export const getLiquidationSettingsResponseSmallRangeFromUsdMax = 1000000000000;
 
@@ -175,6 +189,10 @@ export const GetLiquidationSettingsResponse = zod.object({
   "period": zod.enum(['15m', '1h', '4h', '1d', '1w']),
   "rankLimit": zod.union([zod.literal(10),zod.literal(100),zod.literal(200),zod.literal(400),zod.literal(500),zod.literal(2000)]),
   "manualRangeEnabled": zod.boolean(),
+  "allRangeFromUsd": zod.number().min(getLiquidationSettingsResponseAllRangeFromUsdMin).max(getLiquidationSettingsResponseAllRangeFromUsdMax),
+  "allRangeToUsd": zod.number().min(getLiquidationSettingsResponseAllRangeToUsdMin).max(getLiquidationSettingsResponseAllRangeToUsdMax),
+  "largeRangeFromUsd": zod.number().min(getLiquidationSettingsResponseLargeRangeFromUsdMin).max(getLiquidationSettingsResponseLargeRangeFromUsdMax),
+  "largeRangeToUsd": zod.number().min(getLiquidationSettingsResponseLargeRangeToUsdMin).max(getLiquidationSettingsResponseLargeRangeToUsdMax),
   "smallRangeFromUsd": zod.number().min(getLiquidationSettingsResponseSmallRangeFromUsdMin).max(getLiquidationSettingsResponseSmallRangeFromUsdMax),
   "smallRangeToUsd": zod.number().min(getLiquidationSettingsResponseSmallRangeToUsdMin).max(getLiquidationSettingsResponseSmallRangeToUsdMax),
   "watchLiquidations": zod.boolean(),
@@ -186,6 +204,18 @@ export const GetLiquidationSettingsResponse = zod.object({
 /**
  * @summary Update liquidation monitoring preferences
  */
+export const updateLiquidationSettingsBodyAllRangeFromUsdMin = 0;
+export const updateLiquidationSettingsBodyAllRangeFromUsdMax = 1000000000000;
+
+export const updateLiquidationSettingsBodyAllRangeToUsdMin = 0;
+export const updateLiquidationSettingsBodyAllRangeToUsdMax = 1000000000000;
+
+export const updateLiquidationSettingsBodyLargeRangeFromUsdMin = 0;
+export const updateLiquidationSettingsBodyLargeRangeFromUsdMax = 1000000000000;
+
+export const updateLiquidationSettingsBodyLargeRangeToUsdMin = 0;
+export const updateLiquidationSettingsBodyLargeRangeToUsdMax = 1000000000000;
+
 export const updateLiquidationSettingsBodySmallRangeFromUsdMin = 0;
 export const updateLiquidationSettingsBodySmallRangeFromUsdMax = 1000000000000;
 
@@ -198,11 +228,27 @@ export const UpdateLiquidationSettingsBody = zod.object({
   "period": zod.enum(['15m', '1h', '4h', '1d', '1w']),
   "rankLimit": zod.union([zod.literal(10),zod.literal(100),zod.literal(200),zod.literal(400),zod.literal(500),zod.literal(2000)]),
   "manualRangeEnabled": zod.boolean(),
+  "allRangeFromUsd": zod.number().min(updateLiquidationSettingsBodyAllRangeFromUsdMin).max(updateLiquidationSettingsBodyAllRangeFromUsdMax),
+  "allRangeToUsd": zod.number().min(updateLiquidationSettingsBodyAllRangeToUsdMin).max(updateLiquidationSettingsBodyAllRangeToUsdMax),
+  "largeRangeFromUsd": zod.number().min(updateLiquidationSettingsBodyLargeRangeFromUsdMin).max(updateLiquidationSettingsBodyLargeRangeFromUsdMax),
+  "largeRangeToUsd": zod.number().min(updateLiquidationSettingsBodyLargeRangeToUsdMin).max(updateLiquidationSettingsBodyLargeRangeToUsdMax),
   "smallRangeFromUsd": zod.number().min(updateLiquidationSettingsBodySmallRangeFromUsdMin).max(updateLiquidationSettingsBodySmallRangeFromUsdMax),
   "smallRangeToUsd": zod.number().min(updateLiquidationSettingsBodySmallRangeToUsdMin).max(updateLiquidationSettingsBodySmallRangeToUsdMax),
   "watchLiquidations": zod.boolean(),
   "deliveryFilter": zod.enum(['all', 'large', 'small'])
 })
+
+export const updateLiquidationSettingsResponseAllRangeFromUsdMin = 0;
+export const updateLiquidationSettingsResponseAllRangeFromUsdMax = 1000000000000;
+
+export const updateLiquidationSettingsResponseAllRangeToUsdMin = 0;
+export const updateLiquidationSettingsResponseAllRangeToUsdMax = 1000000000000;
+
+export const updateLiquidationSettingsResponseLargeRangeFromUsdMin = 0;
+export const updateLiquidationSettingsResponseLargeRangeFromUsdMax = 1000000000000;
+
+export const updateLiquidationSettingsResponseLargeRangeToUsdMin = 0;
+export const updateLiquidationSettingsResponseLargeRangeToUsdMax = 1000000000000;
 
 export const updateLiquidationSettingsResponseSmallRangeFromUsdMin = 0;
 export const updateLiquidationSettingsResponseSmallRangeFromUsdMax = 1000000000000;
@@ -216,6 +262,10 @@ export const UpdateLiquidationSettingsResponse = zod.object({
   "period": zod.enum(['15m', '1h', '4h', '1d', '1w']),
   "rankLimit": zod.union([zod.literal(10),zod.literal(100),zod.literal(200),zod.literal(400),zod.literal(500),zod.literal(2000)]),
   "manualRangeEnabled": zod.boolean(),
+  "allRangeFromUsd": zod.number().min(updateLiquidationSettingsResponseAllRangeFromUsdMin).max(updateLiquidationSettingsResponseAllRangeFromUsdMax),
+  "allRangeToUsd": zod.number().min(updateLiquidationSettingsResponseAllRangeToUsdMin).max(updateLiquidationSettingsResponseAllRangeToUsdMax),
+  "largeRangeFromUsd": zod.number().min(updateLiquidationSettingsResponseLargeRangeFromUsdMin).max(updateLiquidationSettingsResponseLargeRangeFromUsdMax),
+  "largeRangeToUsd": zod.number().min(updateLiquidationSettingsResponseLargeRangeToUsdMin).max(updateLiquidationSettingsResponseLargeRangeToUsdMax),
   "smallRangeFromUsd": zod.number().min(updateLiquidationSettingsResponseSmallRangeFromUsdMin).max(updateLiquidationSettingsResponseSmallRangeFromUsdMax),
   "smallRangeToUsd": zod.number().min(updateLiquidationSettingsResponseSmallRangeToUsdMin).max(updateLiquidationSettingsResponseSmallRangeToUsdMax),
   "watchLiquidations": zod.boolean(),

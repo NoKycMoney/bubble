@@ -35,18 +35,40 @@ type SettingsDraft = Pick<
   | "period"
   | "rankLimit"
   | "manualRangeEnabled"
+  | "allRangeFromUsd"
+  | "allRangeToUsd"
+  | "largeRangeFromUsd"
+  | "largeRangeToUsd"
   | "smallRangeFromUsd"
   | "smallRangeToUsd"
   | "watchLiquidations"
   | "deliveryFilter"
 >;
 type EventFilter = "all" | "large" | "small";
+type ThresholdTab = EventFilter;
+type RangeFromKey = "allRangeFromUsd" | "largeRangeFromUsd" | "smallRangeFromUsd";
+type RangeToKey = "allRangeToUsd" | "largeRangeToUsd" | "smallRangeToUsd";
 type SaveState = "saved" | "pending" | "saving" | "error";
+
+const THRESHOLD_TABS: {
+  id: ThresholdTab;
+  label: string;
+  fromKey: RangeFromKey;
+  toKey: RangeToKey;
+}[] = [
+  { id: "all", label: "Все", fromKey: "allRangeFromUsd", toKey: "allRangeToUsd" },
+  { id: "large", label: "Крупные", fromKey: "largeRangeFromUsd", toKey: "largeRangeToUsd" },
+  { id: "small", label: "Небольшие", fromKey: "smallRangeFromUsd", toKey: "smallRangeToUsd" },
+];
 
 const DEFAULT_SETTINGS: SettingsDraft = {
   period: "1d",
   rankLimit: 100,
   manualRangeEnabled: false,
+  allRangeFromUsd: 2_000,
+  allRangeToUsd: 10_000_000,
+  largeRangeFromUsd: 10_000,
+  largeRangeToUsd: 10_000_000,
   smallRangeFromUsd: 2_000,
   smallRangeToUsd: 10_000,
   watchLiquidations: false,
@@ -58,6 +80,10 @@ function settingsDraft(settings: LiquidationSettings): SettingsDraft {
     period: settings.period,
     rankLimit: settings.rankLimit,
     manualRangeEnabled: settings.manualRangeEnabled,
+    allRangeFromUsd: settings.allRangeFromUsd,
+    allRangeToUsd: settings.allRangeToUsd,
+    largeRangeFromUsd: settings.largeRangeFromUsd,
+    largeRangeToUsd: settings.largeRangeToUsd,
     smallRangeFromUsd: settings.smallRangeFromUsd,
     smallRangeToUsd: settings.smallRangeToUsd,
     watchLiquidations: settings.watchLiquidations,
@@ -147,13 +173,18 @@ export default function LiquidationDashboard({ language }: { language: AppLangua
   const [draft, setDraft] = useState<SettingsDraft>(DEFAULT_SETTINGS);
   const [settingsLoaded, setSettingsLoaded] = useState(false);
   const [eventFilter, setEventFilter] = useState<EventFilter>("all");
+  const [thresholdTab, setThresholdTab] = useState<ThresholdTab>("all");
   const [saveState, setSaveState] = useState<SaveState>("saved");
   const savedFingerprint = useRef<string | null>(null);
   const saveTimer = useRef<number | null>(null);
-  const manualRangeInvalid = draft.manualRangeEnabled && (
-    draft.smallRangeFromUsd < 2_000 ||
-    draft.smallRangeToUsd <= draft.smallRangeFromUsd
-  );
+  const manualRangeInvalid = draft.manualRangeEnabled && THRESHOLD_TABS.some((tab) => {
+    const from = draft[tab.fromKey];
+    const to = draft[tab.toKey];
+    return !Number.isFinite(from) ||
+      from < 2_000 ||
+      !Number.isFinite(to) ||
+      to <= from;
+  });
 
   useEffect(() => {
     if (settingsLoaded || !settingsQuery.data) return;
@@ -210,8 +241,8 @@ export default function LiquidationDashboard({ language }: { language: AppLangua
     const events = eventsQuery.data?.events ?? [];
     return events.filter((event) => {
       if (eventFilter === "large") return event.isLarge;
-      if (eventFilter === "small") return !event.isLarge;
-      return true;
+      if (eventFilter === "small") return event.isSmall;
+      return event.isAllRange;
     });
   }, [eventFilter, eventsQuery.data?.events]);
 
@@ -317,8 +348,8 @@ export default function LiquidationDashboard({ language }: { language: AppLangua
             <strong>Размер ликвидаций</strong>
             <p>
               {draft.manualRangeEnabled
-                ? "Ниже «От» суммы скрыты. Небольшие — от «От» до «До», крупные — выше «До»."
-                : "Ниже $2 000 суммы скрыты. Небольшие — $2 000–$10 000, крупные — свыше $10 000."}
+                ? "Порог «От» не может быть ниже $2 000. Настройте диапазон отдельно для каждой вкладки."
+                : "По умолчанию: все — $2 000–$10 000 000, крупные — $10 000–$10 000 000, небольшие — $2 000–$10 000."}
             </p>
           </div>
           <button
@@ -334,47 +365,87 @@ export default function LiquidationDashboard({ language }: { language: AppLangua
           </button>
         </div>
         {draft.manualRangeEnabled && (
-          <div className="liquidation-range-editor">
-            <label className="liquidation-range-field" htmlFor="liquidation-range-from">
+          <>
+            <div
+              className="liquidation-kind-filters liquidation-range-tabs"
+              role="tablist"
+              aria-label="Вкладки порогов ликвидаций"
+            >
+              {THRESHOLD_TABS.map((tab) => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  role="tab"
+                  className={`${tab.id}${thresholdTab === tab.id ? " active" : ""}`}
+                  aria-selected={thresholdTab === tab.id}
+                  onClick={() => setThresholdTab(tab.id)}
+                  data-testid={`button-liquidation-threshold-${tab.id}`}
+                >
+                  {tab.label}
+                </button>
+              ))}
+            </div>
+            <p className="liquidation-setting-help">
+              {thresholdTab === "all"
+                ? "Для вкладки «Все»: суммы от $2 000 до $10 000 000."
+                : thresholdTab === "large"
+                  ? "Для вкладки «Крупные»: суммы от $10 000 до $10 000 000."
+                  : "Для вкладки «Небольшие»: суммы от $2 000 до $10 000."}
+            </p>
+            <div className="liquidation-range-editor">
+            <label
+              className="liquidation-range-field"
+              htmlFor={`liquidation-range-${thresholdTab}-from`}
+            >
               <span>От, USD</span>
               <div className="liquidation-amount-input">
                 <span>$</span>
                 <input
-                  id="liquidation-range-from"
+                  id={`liquidation-range-${thresholdTab}-from`}
                   type="number"
                   min={2_000}
                   max={1_000_000_000_000}
-                  step={100}
-                  value={draft.smallRangeFromUsd}
+                  step={0.01}
+                  value={draft[THRESHOLD_TABS.find((tab) => tab.id === thresholdTab)!.fromKey]}
                   aria-invalid={manualRangeInvalid}
-                  onChange={(event) => updateDraft("smallRangeFromUsd", Number(event.currentTarget.value))}
-                  data-testid="input-liquidation-range-from"
+                  onChange={(event) => {
+                    const tab = THRESHOLD_TABS.find((item) => item.id === thresholdTab)!;
+                    updateDraft(tab.fromKey, Number(event.currentTarget.value));
+                  }}
+                  data-testid={`input-liquidation-range-${thresholdTab}-from`}
                 />
               </div>
             </label>
-            <label className="liquidation-range-field" htmlFor="liquidation-range-to">
+            <label
+              className="liquidation-range-field"
+              htmlFor={`liquidation-range-${thresholdTab}-to`}
+            >
               <span>До, USD</span>
               <div className="liquidation-amount-input">
                 <span>$</span>
                 <input
-                  id="liquidation-range-to"
+                  id={`liquidation-range-${thresholdTab}-to`}
                   type="number"
-                  min={Math.max(2_001, draft.smallRangeFromUsd + 1)}
+                  min={draft[THRESHOLD_TABS.find((tab) => tab.id === thresholdTab)!.fromKey] + 0.01}
                   max={1_000_000_000_000}
-                  step={100}
-                  value={draft.smallRangeToUsd}
+                  step={0.01}
+                  value={draft[THRESHOLD_TABS.find((tab) => tab.id === thresholdTab)!.toKey]}
                   aria-invalid={manualRangeInvalid}
-                  onChange={(event) => updateDraft("smallRangeToUsd", Number(event.currentTarget.value))}
-                  data-testid="input-liquidation-range-to"
+                  onChange={(event) => {
+                    const tab = THRESHOLD_TABS.find((item) => item.id === thresholdTab)!;
+                    updateDraft(tab.toKey, Number(event.currentTarget.value));
+                  }}
+                  data-testid={`input-liquidation-range-${thresholdTab}-to`}
                 />
               </div>
             </label>
+            </div>
             {manualRangeInvalid && (
               <p className="liquidation-range-error" role="alert">
-                Нижняя граница должна быть не меньше $2 000, а верхняя — больше нижней.
+                Во всех вкладках «От» должно быть не меньше $2 000, а заполненное «До» — выше «От».
               </p>
             )}
-          </div>
+          </>
         )}
 
         <div className="liquidation-watch-row">
@@ -384,7 +455,7 @@ export default function LiquidationDashboard({ language }: { language: AppLangua
               <strong>Ликвидации для отправки</strong>
             </div>
             <p>
-              Выберите тип событий. Отправка работает, когда включены оба переключателя.
+              Выбор отправки не меняет пороги вкладок. Нужны оба включённых переключателя.
             </p>
           </div>
           <button
@@ -399,39 +470,19 @@ export default function LiquidationDashboard({ language }: { language: AppLangua
             <span />
           </button>
         </div>
-        <div
-          className="liquidation-kind-filters liquidation-delivery-filters"
-          role="group"
-          aria-label="Какие ликвидации отправлять в Telegram"
-        >
-          <button
-            type="button"
-            className={`all${draft.deliveryFilter === "all" ? " active" : ""}`}
-            aria-pressed={draft.deliveryFilter === "all"}
-            onClick={() => updateDraft("deliveryFilter", "all")}
-            data-testid="button-liquidation-delivery-all"
+        <label className="liquidation-delivery-select" htmlFor="liquidation-delivery-filter">
+          <span>Тип отправки в Telegram</span>
+          <select
+            id="liquidation-delivery-filter"
+            value={draft.deliveryFilter}
+            onChange={(event) => updateDraft("deliveryFilter", event.currentTarget.value as EventFilter)}
+            data-testid="select-liquidation-delivery-filter"
           >
-            Все
-          </button>
-          <button
-            type="button"
-            className={`large${draft.deliveryFilter === "large" ? " active" : ""}`}
-            aria-pressed={draft.deliveryFilter === "large"}
-            onClick={() => updateDraft("deliveryFilter", "large")}
-            data-testid="button-liquidation-delivery-large"
-          >
-            Крупные
-          </button>
-          <button
-            type="button"
-            className={`small${draft.deliveryFilter === "small" ? " active" : ""}`}
-            aria-pressed={draft.deliveryFilter === "small"}
-            onClick={() => updateDraft("deliveryFilter", "small")}
-            data-testid="button-liquidation-delivery-small"
-          >
-            Небольшие
-          </button>
-        </div>
+            <option value="all">Все</option>
+            <option value="large">Крупные</option>
+            <option value="small">Небольшие</option>
+          </select>
+        </label>
         <button
           type="button"
           className="save-button liquidation-save-button"

@@ -1,4 +1,4 @@
-import { and, count, desc, eq, gte, lte } from "drizzle-orm";
+import { and, count, desc, eq, gte, lte, or } from "drizzle-orm";
 import { Router, type IRouter } from "express";
 import {
   alertSettingsTable,
@@ -43,8 +43,8 @@ import {
   getLiquidationStreamStatus,
 } from "../lib/liquidation-monitor";
 import {
-  classifyLiquidationSize,
-  resolveLiquidationSizeBounds,
+  isWithinLiquidationRange,
+  resolveLiquidationSizeRanges,
 } from "../lib/liquidation-size";
 
 const router: IRouter = Router();
@@ -352,10 +352,14 @@ router.get("/liquidations", async (req, res): Promise<void> => {
     settings.period,
     settings.rankLimit,
   );
-  const sizeBounds = resolveLiquidationSizeBounds(
-    settings.manualRangeEnabled,
-    settings.smallRangeFromUsd,
-    settings.smallRangeToUsd,
+  const sizeRanges = resolveLiquidationSizeRanges(settings);
+  const rangeConditions = Object.values(sizeRanges).map((range) =>
+    range.toUsd === null
+      ? gte(liquidationEventsTable.notionalUsd, range.fromUsd)
+      : and(
+          gte(liquidationEventsTable.notionalUsd, range.fromUsd),
+          lte(liquidationEventsTable.notionalUsd, range.toUsd),
+        ),
   );
   const events = await db
     .select()
@@ -365,7 +369,7 @@ router.get("/liquidations", async (req, res): Promise<void> => {
         gte(liquidationEventsTable.occurredAt, since),
         gte(liquidationEventsTable.rank, startRank),
         lte(liquidationEventsTable.rank, endRank),
-        gte(liquidationEventsTable.notionalUsd, sizeBounds.minVisibleUsd),
+        or(...rangeConditions),
       ),
     )
     .orderBy(desc(liquidationEventsTable.occurredAt))
@@ -376,7 +380,9 @@ router.get("/liquidations", async (req, res): Promise<void> => {
       events: events.map((event) => {
         return {
           ...event,
-          isLarge: classifyLiquidationSize(event.notionalUsd, sizeBounds) === "large",
+          isAllRange: isWithinLiquidationRange(event.notionalUsd, sizeRanges.all),
+          isLarge: isWithinLiquidationRange(event.notionalUsd, sizeRanges.large),
+          isSmall: isWithinLiquidationRange(event.notionalUsd, sizeRanges.small),
           occurredAt: new Date(event.occurredAt),
         };
       }),
@@ -405,13 +411,23 @@ router.put("/liquidations/settings", async (req, res): Promise<void> => {
   }
   if (
     input.data.manualRangeEnabled &&
-    (
-      input.data.smallRangeFromUsd < 2_000 ||
-      input.data.smallRangeToUsd <= input.data.smallRangeFromUsd
-    )
+    [
+      {
+        from: input.data.allRangeFromUsd,
+        to: input.data.allRangeToUsd,
+      },
+      {
+        from: input.data.largeRangeFromUsd,
+        to: input.data.largeRangeToUsd,
+      },
+      {
+        from: input.data.smallRangeFromUsd,
+        to: input.data.smallRangeToUsd,
+      },
+    ].some((range) => range.from < 2_000 || range.to <= range.from)
   ) {
     res.status(400).json({
-      error: "Для ручного диапазона укажите нижнюю границу не меньше $2 000 и верхнюю выше нижней.",
+      error: "Для каждого ручного диапазона укажите «От» не меньше $2 000 и «До» выше «От».",
     });
     return;
   }

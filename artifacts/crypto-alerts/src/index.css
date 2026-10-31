@@ -1787,6 +1787,7 @@ body { background:#050806; }
   gap:10px;
   margin-top:14px;
 }
+.liquidation-range-tabs { margin:14px 0 8px; }
 .liquidation-range-field {
   display:grid;
   min-width:0;
@@ -1801,6 +1802,27 @@ body { background:#050806; }
   margin:0;
   color:#ff8796;
   font-size:11px;
+}
+.liquidation-delivery-select {
+  display:grid;
+  gap:8px;
+  margin:12px 0 4px;
+  color:#90a598;
+  font:11px var(--app-font-mono);
+}
+.liquidation-delivery-select select {
+  width:100%;
+  min-height:46px;
+  padding:0 12px;
+  border:1px solid rgba(79,140,101,.36);
+  border-radius:11px;
+  color:#eafff0;
+  background:rgba(3,13,7,.72);
+  font:14px var(--app-font-mono);
+}
+.liquidation-delivery-select select:focus-visible {
+  outline:2px solid #36f394;
+  outline-offset:2px;
 }
 .liquidation-save-status {
   margin:13px 0 0;

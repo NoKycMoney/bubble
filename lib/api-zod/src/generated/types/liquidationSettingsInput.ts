@@ -17,6 +17,26 @@ export interface LiquidationSettingsInput {
      * @minimum 0
      * @maximum 1000000000000
      */
+  allRangeFromUsd: number;
+  /**
+     * @minimum 0
+     * @maximum 1000000000000
+     */
+  allRangeToUsd: number;
+  /**
+     * @minimum 0
+     * @maximum 1000000000000
+     */
+  largeRangeFromUsd: number;
+  /**
+     * @minimum 0
+     * @maximum 1000000000000
+     */
+  largeRangeToUsd: number;
+  /**
+     * @minimum 0
+     * @maximum 1000000000000
+     */
   smallRangeFromUsd: number;
   /**
      * @minimum 0

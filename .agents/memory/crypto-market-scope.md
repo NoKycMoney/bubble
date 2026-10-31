@@ -14,10 +14,10 @@ description: Product constraints for Binance instruments, price/liquidation sign
   **Why:** The user explicitly asked for notifications to be enabled or disabled separately per timeframe.
   **How to apply:** The toggle below the timeframe selector changes only the selected period. When converting legacy settings, preserve the old toggle for its saved period and leave other periods off.
 - Bubble mode shares the market range, period, change bounds, and direction filters; stronger absolute changes render above weaker bubbles, with symbol fallbacks for missing logos.
-- Collect live Binance USDⓈ-M liquidation events for ranked assets and retain the rolling eight-day window. Default: hide below $2,000, classify $2,000–$10,000 as small and above $10,000 as large; each user can optionally set a manual small-event From/To range.
-- **Why:** The user requested a $2,000 minimum and default $2,000–$10,000 small-event range, then asked for an optional per-user manual range.
-- **How to apply:** Enforce the active minimum and upper boundary in both the API response and Telegram delivery; manual lower bounds may not be below $2,000.
-- In liquidation settings, show the manual threshold input only when per-coin auto mode is off, and provide a “Сохранить правила” button.
+- Collect live Binance USDⓈ-M liquidation events for ranked assets and retain the rolling eight-day window. Hide amounts below $2,000; manual mode stores separate All/Large/Small From/To ranges per user.
+- **Why:** The user kept the $2,000 floor and asked for an independent manual threshold on each liquidation category.
+- **How to apply:** Enforce the $2,000 floor in the API and Telegram delivery; manual ranges never include smaller events. Blank To means no upper limit.
+- Keep the separate All/Large/Small threshold tabs above their inputs; keep Telegram delivery type selection independent, with manual fields shown only when enabled.
 - Preserve the exchange-reported liquidation price in Telegram alerts and app history; do not round it to cents. Keep numeric precision for calculations and the source decimal text for display.
   **Why:** The user explicitly corrected the rounded price shown in the liquidation message.
   **How to apply:** Use the original Binance price string for display when available; older history may only contain the previously rounded numeric value.
