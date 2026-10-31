@@ -14,9 +14,9 @@ description: Product constraints for Binance instruments, price/liquidation sign
   **Why:** The user explicitly asked for notifications to be enabled or disabled separately per timeframe.
   **How to apply:** The toggle below the timeframe selector changes only the selected period. When converting legacy settings, preserve the old toggle for its saved period and leave other periods off.
 - Bubble mode shares the market range, period, change bounds, and direction filters; stronger absolute changes render above weaker bubbles, with symbol fallbacks for missing logos.
-- Collect live Binance USDⓈ-M liquidation events for ranked assets and retain the rolling eight-day window. Hide amounts below $2,000; manual mode stores separate All/Large/Small From/To ranges per user.
+- Collect live Binance USDⓈ-M liquidation events for ranked assets and retain the rolling eight-day window. Hide amounts below $2,000; defaults are All $2,000–$10,000,000, Large $10,000–$10,000,000, Small $2,000–$10,000.
 - **Why:** The user kept the $2,000 floor and asked for an independent manual threshold on each liquidation category.
-- **How to apply:** Enforce the $2,000 floor in the API and Telegram delivery; manual ranges never include smaller events. Blank To means no upper limit.
+- **How to apply:** Enforce the $2,000 floor in the API and Telegram delivery; when manual mode is enabled, preserve separate per-user ranges for All, Large, and Small.
 - Keep the separate All/Large/Small threshold tabs above their inputs; Telegram delivery types are independently multi-selectable with checkmarks, and manual fields show only when enabled.
 - Preserve the exchange-reported liquidation price in Telegram alerts and app history; do not round it to cents. Keep numeric precision for calculations and the source decimal text for display.
   **Why:** The user explicitly corrected the rounded price shown in the liquidation message.
@@ -25,6 +25,9 @@ description: Product constraints for Binance instruments, price/liquidation sign
 - Bubble mode is off by default; users enable it from the market screen.
 - Provide a Russian/English header switch; translate the interface and persist the chosen language on the device.
 - Telegram's persistent menu offers Start/Stop delivery, language selection, Signals, and Liquidations; bot language is saved per Telegram account and the welcome copy stays English.
+- Configure the production Mini App URL explicitly; never derive its production link from `REPLIT_DOMAINS`.
+  **Why:** Workspace domains can refer to a development host, while Telegram needs a public HTTPS URL.
+  **How to apply:** Use the verified deployment URL as `TELEGRAM_MINI_APP_URL` in production; use the development domain only outside production.
 - Use a project-wide Reserved VM deployment so Telegram polling and market monitoring can run continuously while the Mini App is closed.
 
 **Why:** The user selected USDT-M Futures, specified global ranks sorted by market capitalization within that eligible universe, clarified the combined-range label and Telegram control behavior, repeated that Bubble should start off, chose an always-on VM, specified that All/Growth/Fall filters determine price-alert Telegram routing, asked for independent price ranges per timeframe, a stable signal-feed layout, Telegram price alerts as image cards, a mode-specific Binance subtitle under the logo, a Russian/English interface that opens in English for new visitors, Telegram menu controls with an English welcome, and separate liquidation ranges with multi-select Telegram delivery.
