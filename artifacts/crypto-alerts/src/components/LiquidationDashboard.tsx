@@ -76,6 +76,10 @@ const DEFAULT_SETTINGS: SettingsDraft = {
   deliveryFilters: ["large"],
 };
 
+function withoutLeadingZeros(value: string) {
+  return value.replace(/^0+(?=\d)/, "").replace(/^0+(?=\.)/, "0");
+}
+
 function settingsDraft(settings: LiquidationSettings): SettingsDraft {
   return {
     period: settings.period,
@@ -419,8 +423,11 @@ export default function LiquidationDashboard({ language }: { language: AppLangua
                   value={draft[THRESHOLD_TABS.find((tab) => tab.id === thresholdTab)!.fromKey]}
                   aria-invalid={manualRangeInvalid}
                   onChange={(event) => {
+                    const input = event.currentTarget;
+                    const normalized = withoutLeadingZeros(input.value);
+                    if (normalized !== input.value) input.value = normalized;
                     const tab = THRESHOLD_TABS.find((item) => item.id === thresholdTab)!;
-                    updateDraft(tab.fromKey, Number(event.currentTarget.value));
+                    if (normalized !== "") updateDraft(tab.fromKey, Number(normalized));
                   }}
                   data-testid={`input-liquidation-range-${thresholdTab}-from`}
                 />
@@ -442,8 +449,11 @@ export default function LiquidationDashboard({ language }: { language: AppLangua
                   value={draft[THRESHOLD_TABS.find((tab) => tab.id === thresholdTab)!.toKey]}
                   aria-invalid={manualRangeInvalid}
                   onChange={(event) => {
+                    const input = event.currentTarget;
+                    const normalized = withoutLeadingZeros(input.value);
+                    if (normalized !== input.value) input.value = normalized;
                     const tab = THRESHOLD_TABS.find((item) => item.id === thresholdTab)!;
-                    updateDraft(tab.toKey, Number(event.currentTarget.value));
+                    if (normalized !== "") updateDraft(tab.toKey, Number(normalized));
                   }}
                   data-testid={`input-liquidation-range-${thresholdTab}-to`}
                 />
