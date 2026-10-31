@@ -140,10 +140,6 @@ export const listLiquidationsResponseEventsItemPriceUsdMin = 0;
 
 export const listLiquidationsResponseEventsItemNotionalUsdMin = 0;
 
-export const listLiquidationsResponseEventsItemThresholdUsdMin = 0;
-
-export const listLiquidationsResponseEventsItemThresholdSampleCountMin = 0;
-
 
 
 export const ListLiquidationsResponse = zod.object({
@@ -158,9 +154,6 @@ export const ListLiquidationsResponse = zod.object({
   "priceUsdExact": zod.string().nullable(),
   "notionalUsd": zod.number().min(listLiquidationsResponseEventsItemNotionalUsdMin),
   "occurredAt": zod.coerce.date(),
-  "thresholdUsd": zod.number().min(listLiquidationsResponseEventsItemThresholdUsdMin),
-  "thresholdSource": zod.enum(['auto', 'manual', 'manual-fallback']),
-  "thresholdSampleCount": zod.number().int().min(listLiquidationsResponseEventsItemThresholdSampleCountMin),
   "isLarge": zod.boolean()
 })),
   "streamConnected": zod.boolean()
@@ -170,16 +163,9 @@ export const ListLiquidationsResponse = zod.object({
 /**
  * @summary Get liquidation monitoring preferences
  */
-export const getLiquidationSettingsResponseMinLargeUsdMin = 0;
-export const getLiquidationSettingsResponseMinLargeUsdMax = 1000000000000;
-
-
-
 export const GetLiquidationSettingsResponse = zod.object({
   "period": zod.enum(['15m', '1h', '4h', '1d', '1w']),
   "rankLimit": zod.union([zod.literal(10),zod.literal(100),zod.literal(200),zod.literal(400),zod.literal(500),zod.literal(2000)]),
-  "minLargeUsd": zod.number().min(getLiquidationSettingsResponseMinLargeUsdMin).max(getLiquidationSettingsResponseMinLargeUsdMax),
-  "autoThresholdEnabled": zod.boolean(),
   "watchLiquidations": zod.boolean(),
   "deliveryFilter": zod.enum(['all', 'large', 'small']),
   "updatedAt": zod.coerce.date()
@@ -189,30 +175,16 @@ export const GetLiquidationSettingsResponse = zod.object({
 /**
  * @summary Update liquidation monitoring preferences
  */
-export const updateLiquidationSettingsBodyMinLargeUsdMin = 0;
-export const updateLiquidationSettingsBodyMinLargeUsdMax = 1000000000000;
-
-
-
 export const UpdateLiquidationSettingsBody = zod.object({
   "period": zod.enum(['15m', '1h', '4h', '1d', '1w']),
   "rankLimit": zod.union([zod.literal(10),zod.literal(100),zod.literal(200),zod.literal(400),zod.literal(500),zod.literal(2000)]),
-  "minLargeUsd": zod.number().min(updateLiquidationSettingsBodyMinLargeUsdMin).max(updateLiquidationSettingsBodyMinLargeUsdMax),
-  "autoThresholdEnabled": zod.boolean(),
   "watchLiquidations": zod.boolean(),
   "deliveryFilter": zod.enum(['all', 'large', 'small'])
 })
 
-export const updateLiquidationSettingsResponseMinLargeUsdMin = 0;
-export const updateLiquidationSettingsResponseMinLargeUsdMax = 1000000000000;
-
-
-
 export const UpdateLiquidationSettingsResponse = zod.object({
   "period": zod.enum(['15m', '1h', '4h', '1d', '1w']),
   "rankLimit": zod.union([zod.literal(10),zod.literal(100),zod.literal(200),zod.literal(400),zod.literal(500),zod.literal(2000)]),
-  "minLargeUsd": zod.number().min(updateLiquidationSettingsResponseMinLargeUsdMin).max(updateLiquidationSettingsResponseMinLargeUsdMax),
-  "autoThresholdEnabled": zod.boolean(),
   "watchLiquidations": zod.boolean(),
   "deliveryFilter": zod.enum(['all', 'large', 'small']),
   "updatedAt": zod.coerce.date()

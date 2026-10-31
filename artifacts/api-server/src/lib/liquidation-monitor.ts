@@ -11,9 +11,10 @@ import {
 import { getRankedFuturesMarkets } from "./market-data";
 import { logger } from "./logger";
 import {
-  getAutoLiquidationThresholds,
-  resolveLiquidationThreshold,
-} from "./liquidation-thresholds";
+  classifyLiquidationSize,
+  matchesLiquidationSizeFilter,
+  type LiquidationSizeCategory,
+} from "./liquidation-size";
 import { sendTelegramText } from "./telegram";
 
 const STREAM_URL = "wss://fstream.binance.com/market/ws/!forceOrder@arr";
@@ -123,11 +124,13 @@ function formatTelegramLiquidation(event: {
   priceUsdExact: string;
   notionalUsd: number;
   occurredAt: Date;
-  thresholdUsd: number;
-  thresholdSource: "auto" | "manual" | "manual-fallback";
+  sizeCategory: Exclude<LiquidationSizeCategory, "hidden">;
 }): string {
   const sideLabel = event.side === "long" ? "Лонги" : "Шорты";
-  const sizeLabel = event.notionalUsd >= event.thresholdUsd ? "Крупная" : "Небольшая";
+  const sizeLabel = event.sizeCategory === "large" ? "Крупная" : "Небольшая";
+  const sizeRange = event.sizeCategory === "small"
+    ? "$2,000–$10,000"
+    : "свыше $10,000";
   const time = new Intl.DateTimeFormat("ru-RU", {
     hour: "2-digit",
     minute: "2-digit",
@@ -138,13 +141,7 @@ function formatTelegramLiquidation(event: {
     `${event.name} · ранг #${event.rank}`,
     `Ликвидация: ${sideLabel}`,
     `Объём: ${formatUsd(event.notionalUsd)}`,
-    `Порог: ${formatUsd(event.thresholdUsd)} · ${
-      event.thresholdSource === "auto"
-        ? "авто"
-        : event.thresholdSource === "manual-fallback"
-          ? "ручной резерв до накопления истории"
-          : "вручную"
-    }`,
+    `Размер: ${sizeRange}`,
     `Цена: ${formatPriceUsd(event.priceUsd, event.priceUsdExact)}`,
     `Время UTC: ${time}`,
   ].join("\n");
@@ -162,12 +159,13 @@ async function sendLiquidationAlerts(event: {
   notionalUsd: number;
   occurredAt: Date;
 }): Promise<void> {
+  const sizeCategory = classifyLiquidationSize(event.notionalUsd);
+  if (sizeCategory === "hidden") return;
+
   const recipients = await db
     .select({
       telegramUserId: liquidationSettingsTable.telegramUserId,
       rankLimit: liquidationSettingsTable.rankLimit,
-      minLargeUsd: liquidationSettingsTable.minLargeUsd,
-      autoThresholdEnabled: liquidationSettingsTable.autoThresholdEnabled,
       deliveryFilter: liquidationSettingsTable.deliveryFilter,
       chatId: telegramChatsTable.chatId,
     })
@@ -187,23 +185,13 @@ async function sendLiquidationAlerts(event: {
       ),
     );
 
-  const thresholdStatsBySymbol = recipients.length > 0
-    ? await getAutoLiquidationThresholds([event.symbol])
-    : new Map();
-  const thresholdStats = thresholdStatsBySymbol.get(event.symbol);
-
   for (const recipient of recipients) {
     const bounds = getRankBounds(recipient.rankLimit);
-    const threshold = resolveLiquidationThreshold(
-      recipient.autoThresholdEnabled,
-      recipient.minLargeUsd,
-      thresholdStats,
-    );
-    const isLarge = event.notionalUsd >= threshold.thresholdUsd;
-    const sizeDoesNotMatch =
-      (recipient.deliveryFilter === "large" && !isLarge) ||
-      (recipient.deliveryFilter === "small" && isLarge);
-    if (event.rank < bounds.start || event.rank > bounds.end || sizeDoesNotMatch) {
+    if (
+      event.rank < bounds.start ||
+      event.rank > bounds.end ||
+      !matchesLiquidationSizeFilter(sizeCategory, recipient.deliveryFilter)
+    ) {
       continue;
     }
 
@@ -235,8 +223,7 @@ async function sendLiquidationAlerts(event: {
         recipient.chatId,
         formatTelegramLiquidation({
           ...event,
-          thresholdUsd: threshold.thresholdUsd,
-          thresholdSource: threshold.source,
+          sizeCategory,
         }),
       );
       if (sent) {

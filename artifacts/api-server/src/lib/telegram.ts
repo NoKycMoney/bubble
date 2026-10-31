@@ -178,7 +178,7 @@ const WELCOME_MESSAGE = [
   "",
   "📊 <b>Price signals</b> — follow strong moves across ranked USDT-M Futures assets, with your own timeframe, percentage range, and growth or fall filters.",
   "",
-  "💥 <b>Liquidation alerts</b> — track large and smaller liquidation events, choose the lookback period and asset rank, and use either a manual threshold or automatic per-coin levels.",
+  "💥 <b>Liquidation alerts</b> — track events from $2,000: small liquidations are $2,000–$10,000, and large liquidations are above $10,000. Choose the lookback period and asset rank.",
   "",
   "🫧 <b>Bubble market map</b> — spot the strongest movers at a glance.",
   "",
@@ -261,7 +261,7 @@ async function sendMiniAppSection(
         : "Настройте период, диапазон активов и пороги ликвидаций."
       : isSignals
         ? "Set your price-signal filters, timeframes, and Telegram delivery direction."
-        : "Choose liquidation periods, tracked assets, and automatic or manual thresholds.",
+        : "Track liquidations from $2,000. Small events are $2,000–$10,000; large events are above $10,000.",
     reply_markup: {
       inline_keyboard: [[{
         text: language === "ru"

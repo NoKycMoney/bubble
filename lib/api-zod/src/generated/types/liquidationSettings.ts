@@ -12,12 +12,6 @@ import type { LiquidationSettingsRankLimit } from './liquidationSettingsRankLimi
 export interface LiquidationSettings {
   period: LiquidationSettingsPeriod;
   rankLimit: LiquidationSettingsRankLimit;
-  /**
-     * @minimum 0
-     * @maximum 1000000000000
-     */
-  minLargeUsd: number;
-  autoThresholdEnabled: boolean;
   watchLiquidations: boolean;
   deliveryFilter: LiquidationSettingsDeliveryFilter;
   updatedAt: Date;

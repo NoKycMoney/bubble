@@ -159,15 +159,6 @@ export const LiquidationEventSide = {
   short: 'short',
 } as const;
 
-export type LiquidationEventThresholdSource = typeof LiquidationEventThresholdSource[keyof typeof LiquidationEventThresholdSource];
-
-
-export const LiquidationEventThresholdSource = {
-  auto: 'auto',
-  manual: 'manual',
-  'manual-fallback': 'manual-fallback',
-} as const;
-
 export interface LiquidationEvent {
   id: string;
   symbol: string;
@@ -184,11 +175,6 @@ export interface LiquidationEvent {
   /** @minimum 0 */
   notionalUsd: number;
   occurredAt: string;
-  /** @minimum 0 */
-  thresholdUsd: number;
-  thresholdSource: LiquidationEventThresholdSource;
-  /** @minimum 0 */
-  thresholdSampleCount: number;
   isLarge: boolean;
 }
 
@@ -232,12 +218,6 @@ export const LiquidationSettingsDeliveryFilter = {
 export interface LiquidationSettings {
   period: LiquidationSettingsPeriod;
   rankLimit: LiquidationSettingsRankLimit;
-  /**
-     * @minimum 0
-     * @maximum 1000000000000
-     */
-  minLargeUsd: number;
-  autoThresholdEnabled: boolean;
   watchLiquidations: boolean;
   deliveryFilter: LiquidationSettingsDeliveryFilter;
   updatedAt: string;
@@ -278,12 +258,6 @@ export const LiquidationSettingsInputDeliveryFilter = {
 export interface LiquidationSettingsInput {
   period: LiquidationSettingsInputPeriod;
   rankLimit: LiquidationSettingsInputRankLimit;
-  /**
-     * @minimum 0
-     * @maximum 1000000000000
-     */
-  minLargeUsd: number;
-  autoThresholdEnabled: boolean;
   watchLiquidations: boolean;
   deliveryFilter: LiquidationSettingsInputDeliveryFilter;
 }

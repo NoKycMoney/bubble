@@ -14,7 +14,9 @@ description: Product constraints for Binance instruments, price/liquidation sign
   **Why:** The user explicitly asked for notifications to be enabled or disabled separately per timeframe.
   **How to apply:** The toggle below the timeframe selector changes only the selected period. When converting legacy settings, preserve the old toggle for its saved period and leave other periods off.
 - Bubble mode shares the market range, period, change bounds, and direction filters; stronger absolute changes render above weaker bubbles, with symbol fallbacks for missing logos.
-- Collect live Binance USDⓈ-M liquidation events for ranked assets, retain the rolling eight-day window, and let each user choose the period, All or cumulative Top-10/100/200/400/500, large-event threshold, and Telegram delivery size (All/Large/Small). Auto mode uses each coin's rolling seven-day 90th percentile after 20 samples; before that, and in manual mode, use the user's entered threshold.
+- Collect live Binance USDⓈ-M liquidation events for ranked assets and retain the rolling eight-day window. Hide events below $2,000; classify $2,000–$10,000 as small and amounts above $10,000 as large. Keep per-user period, rank, and Telegram delivery-size controls.
+- **Why:** The user chose fixed liquidation-size ranges and explicitly requested that events below $2,000 not be shown.
+- **How to apply:** Enforce the minimum in the API response and Telegram delivery, not only in the visible UI; the $10,000 boundary separates small from large.
 - In liquidation settings, show the manual threshold input only when per-coin auto mode is off, and provide a “Сохранить правила” button.
 - Preserve the exchange-reported liquidation price in Telegram alerts and app history; do not round it to cents. Keep numeric precision for calculations and the source decimal text for display.
   **Why:** The user explicitly corrected the rounded price shown in the liquidation message.

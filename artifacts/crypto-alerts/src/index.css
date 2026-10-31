@@ -1886,12 +1886,6 @@ body { background:#050806; }
   color:#97a69c;
   font-size:12px;
 }
-.liquidation-main .liquidation-threshold-note {
-  margin:7px 0 0;
-  color:#7d9687;
-  font:10px var(--app-font-mono);
-  line-height:1.45;
-}
 .liquidation-meta {
   display:flex;
   align-items:center;

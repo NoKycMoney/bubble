@@ -34,8 +34,6 @@ type SettingsDraft = Pick<
   LiquidationSettings,
   | "period"
   | "rankLimit"
-  | "minLargeUsd"
-  | "autoThresholdEnabled"
   | "watchLiquidations"
   | "deliveryFilter"
 >;
@@ -45,8 +43,6 @@ type SaveState = "saved" | "pending" | "saving" | "error";
 const DEFAULT_SETTINGS: SettingsDraft = {
   period: "1d",
   rankLimit: 100,
-  minLargeUsd: 1_000_000,
-  autoThresholdEnabled: true,
   watchLiquidations: false,
   deliveryFilter: "large",
 };
@@ -55,8 +51,6 @@ function settingsDraft(settings: LiquidationSettings): SettingsDraft {
   return {
     period: settings.period,
     rankLimit: settings.rankLimit,
-    minLargeUsd: settings.minLargeUsd,
-    autoThresholdEnabled: settings.autoThresholdEnabled,
     watchLiquidations: settings.watchLiquidations,
     deliveryFilter: settings.deliveryFilter,
   };
@@ -127,18 +121,6 @@ function LiquidationRow({ event, language }: { event: LiquidationEvent; language
             {signalTime(event.occurredAt, language)}
           </span>
         </div>
-        <p className="liquidation-threshold-note">
-          Порог {event.thresholdSource === "auto"
-            ? "авто"
-            : event.thresholdSource === "manual-fallback"
-              ? "ручной резерв"
-              : "вручную"}: {usd(event.thresholdUsd, language)}
-          {event.thresholdSource === "auto"
-            ? ` · ${event.thresholdSampleCount} событий за 7 дней`
-            : event.thresholdSource === "manual-fallback"
-              ? ` · истории пока ${event.thresholdSampleCount}/20`
-              : ""}
-        </p>
       </div>
     </article></LocalizedTree>;
 }
@@ -316,55 +298,13 @@ export default function LiquidationDashboard({ language }: { language: AppLangua
           </p>
         </div>
 
-        {!draft.autoThresholdEnabled && (
-          <div className="liquidation-setting-block">
-            <label className="liquidation-field-heading" htmlFor="liquidation-min-large">
-              <strong>Ручной порог крупной ликвидации</strong>
-              <span>USD</span>
-            </label>
-            <div className="liquidation-amount-input">
-              <span>$</span>
-              <input
-                id="liquidation-min-large"
-                type="number"
-                min={0}
-                max={1_000_000_000_000}
-                step={100_000}
-                value={draft.minLargeUsd}
-                onChange={(event) => {
-                  const parsed = Number(event.currentTarget.value);
-                  if (Number.isFinite(parsed) && parsed >= 0) {
-                    updateDraft("minLargeUsd", parsed);
-                  }
-                }}
-                aria-label="Порог крупной ликвидации в долларах"
-                data-testid="input-liquidation-min-large"
-              />
-            </div>
-            <p className="liquidation-setting-help">
-              События от этой суммы считаются крупными; меньшие отображаются как небольшие.
-            </p>
-          </div>
-        )}
-
         <div className="liquidation-watch-row">
           <div>
-            <strong>Авто-порог для каждой монеты</strong>
+            <strong>Размер ликвидаций</strong>
             <p>
-              Рассчитывается по истории за 7 дней; до 20 событий используется сохранённый ручной порог.
+              Суммы меньше $2 000 не отображаются и не отправляются. Небольшие — $2 000–$10 000. Крупные — свыше $10 000.
             </p>
           </div>
-          <button
-            type="button"
-            className={`switch ${draft.autoThresholdEnabled ? "on" : ""}`}
-            role="switch"
-            aria-checked={draft.autoThresholdEnabled}
-            aria-label="Автоматически рассчитывать порог для каждой монеты"
-            onClick={() => updateDraft("autoThresholdEnabled", !draft.autoThresholdEnabled)}
-            data-testid="toggle-liquidation-auto-threshold"
-          >
-            <span />
-          </button>
         </div>
 
         <div className="liquidation-watch-row">

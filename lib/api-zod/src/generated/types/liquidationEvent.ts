@@ -6,7 +6,6 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { LiquidationEventSide } from './liquidationEventSide';
-import type { LiquidationEventThresholdSource } from './liquidationEventThresholdSource';
 
 export interface LiquidationEvent {
   id: string;
@@ -24,10 +23,5 @@ export interface LiquidationEvent {
   /** @minimum 0 */
   notionalUsd: number;
   occurredAt: Date;
-  /** @minimum 0 */
-  thresholdUsd: number;
-  thresholdSource: LiquidationEventThresholdSource;
-  /** @minimum 0 */
-  thresholdSampleCount: number;
   isLarge: boolean;
 }

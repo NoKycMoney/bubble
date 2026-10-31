@@ -43,9 +43,9 @@ import {
   getLiquidationStreamStatus,
 } from "../lib/liquidation-monitor";
 import {
-  getAutoLiquidationThresholds,
-  resolveLiquidationThreshold,
-} from "../lib/liquidation-thresholds";
+  classifyLiquidationSize,
+  MIN_VISIBLE_LIQUIDATION_USD,
+} from "../lib/liquidation-size";
 
 const router: IRouter = Router();
 const CHANGE_PERIODS = ["15m", "1h", "4h", "1d", "1w"] as const;
@@ -360,30 +360,18 @@ router.get("/liquidations", async (req, res): Promise<void> => {
         gte(liquidationEventsTable.occurredAt, since),
         gte(liquidationEventsTable.rank, startRank),
         lte(liquidationEventsTable.rank, endRank),
+        gte(liquidationEventsTable.notionalUsd, MIN_VISIBLE_LIQUIDATION_USD),
       ),
     )
     .orderBy(desc(liquidationEventsTable.occurredAt))
     .limit(100);
-  const thresholdStats = await getAutoLiquidationThresholds(
-    events.map((event) => event.symbol),
-  );
   res.json(
     ListLiquidationsResponse.parse({
       ...getLiquidationStreamStatus(),
       events: events.map((event) => {
-        const threshold = resolveLiquidationThreshold(
-          settings.autoThresholdEnabled,
-          settings.minLargeUsd,
-          thresholdStats.get(event.symbol),
-        );
         return {
           ...event,
-          ...{
-            thresholdUsd: threshold.thresholdUsd,
-            thresholdSource: threshold.source,
-            thresholdSampleCount: threshold.sampleCount,
-            isLarge: event.notionalUsd >= threshold.thresholdUsd,
-          },
+          isLarge: classifyLiquidationSize(event.notionalUsd) === "large",
           occurredAt: new Date(event.occurredAt),
         };
       }),
