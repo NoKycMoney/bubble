@@ -40,7 +40,11 @@ export function getTelegramUsername(): string | null {
 
 export function getMiniAppUrl(): string | null {
   const configuredUrl = process.env.TELEGRAM_MINI_APP_URL;
-  const configuredDomain = process.env.REPLIT_DOMAINS?.split(",")[0]?.trim();
+  const configuredDomain =
+    process.env.NODE_ENV === "production"
+      ? undefined
+      : process.env.REPLIT_DEV_DOMAIN?.trim() ||
+        process.env.REPLIT_DOMAINS?.split(",")[0]?.trim();
   const rawUrl =
     configuredUrl ??
     (configuredDomain
@@ -178,7 +182,7 @@ const WELCOME_MESSAGE = [
   "",
   "📊 <b>Price signals</b> — follow strong moves across ranked USDT-M Futures assets, with your own timeframe, percentage range, and growth or fall filters.",
   "",
-  "💥 <b>Liquidation alerts</b> — track events from $2,000 by default, customize the small-liquidation range with From/To, choose the lookback period and asset rank, and receive large events above your upper bound.",
+  "💥 <b>Liquidation alerts</b> — track events from $2,000 by default, set separate ranges for All, Large, and Small, and choose which types are sent to Telegram.",
   "",
   "🫧 <b>Bubble market map</b> — spot the strongest movers at a glance.",
   "",
@@ -274,6 +278,55 @@ async function sendMiniAppSection(
   });
 }
 
+async function sendMiniAppLaunchOptions(
+  chatId: string,
+  language: TelegramLanguage,
+): Promise<void> {
+  const signalsUrl = miniAppLaunchUrl("signals", language);
+  const liquidationsUrl = miniAppLaunchUrl("liquidations", language);
+  if (!signalsUrl || !liquidationsUrl) {
+    await sendTelegramText(
+      chatId,
+      language === "ru"
+        ? "Ссылка на мини-приложение пока не настроена."
+        : "The Mini App link is not configured yet.",
+    );
+    return;
+  }
+
+  const menuButton = await telegramCall<boolean>("setChatMenuButton", {
+    chat_id: chatId,
+    menu_button: {
+      type: "web_app",
+      text: language === "ru" ? "Открыть" : "Open",
+      web_app: { url: signalsUrl },
+    },
+  });
+  if (!menuButton) {
+    logger.warn({ chatId }, "Failed to configure Telegram Mini App menu button");
+  }
+
+  await telegramCall("sendMessage", {
+    chat_id: chatId,
+    text: language === "ru"
+      ? "Откройте мини-приложение:"
+      : "Open the Mini App:",
+    reply_markup: {
+      inline_keyboard: [
+        [{
+          text: language === "ru" ? "📈 Сигналы" : "📈 Signals",
+          web_app: { url: signalsUrl },
+        }],
+        [{
+          text: language === "ru" ? "💥 Ликвидации" : "💥 Liquidations",
+          web_app: { url: liquidationsUrl },
+        }],
+      ],
+    },
+    disable_web_page_preview: true,
+  });
+}
+
 async function answerBotCallback(
   callbackQueryId: string,
   text: string,
@@ -361,6 +414,7 @@ async function handleBotMessage(message: NonNullable<TelegramUpdate["message"]>)
       await telegramDeliveryEnabled(userId),
       "HTML",
     );
+    await sendMiniAppLaunchOptions(chatId, language);
     return;
   }
 
@@ -527,14 +581,32 @@ export async function startTelegramPolling(): Promise<void> {
   if (!token || pollingStarted) return;
   pollingStarted = true;
 
-  const bot = await telegramCall<TelegramBot>("getMe");
-  username = bot?.username ?? null;
   if (process.env.NODE_ENV !== "production") {
     logger.info(
-      { botUsername: username, nodeEnv: process.env.NODE_ENV },
+      { nodeEnv: process.env.NODE_ENV },
       "Telegram update polling is disabled outside production",
     );
     return;
+  }
+
+  const bot = await telegramCall<TelegramBot>("getMe");
+  if (!bot) {
+    logger.error("Telegram bot authentication failed; polling was not started");
+    return;
+  }
+  username = bot?.username ?? null;
+  const commands = await telegramCall<boolean>("setMyCommands", {
+    commands: [
+      { command: "start", description: "Open the bot and Mini App" },
+      { command: "signals", description: "Open price-signal settings" },
+      { command: "liquidations", description: "Open liquidation settings" },
+      { command: "start_alerts", description: "Enable alert delivery" },
+      { command: "stop_alerts", description: "Pause alert delivery" },
+      { command: "language", description: "Change language" },
+    ],
+  });
+  if (!commands) {
+    logger.warn({ botUsername: username }, "Failed to register Telegram bot commands");
   }
 
   while (true) {
