@@ -44,7 +44,7 @@ import {
 } from "../lib/liquidation-monitor";
 import {
   classifyLiquidationSize,
-  MIN_VISIBLE_LIQUIDATION_USD,
+  resolveLiquidationSizeBounds,
 } from "../lib/liquidation-size";
 
 const router: IRouter = Router();
@@ -352,6 +352,11 @@ router.get("/liquidations", async (req, res): Promise<void> => {
     settings.period,
     settings.rankLimit,
   );
+  const sizeBounds = resolveLiquidationSizeBounds(
+    settings.manualRangeEnabled,
+    settings.smallRangeFromUsd,
+    settings.smallRangeToUsd,
+  );
   const events = await db
     .select()
     .from(liquidationEventsTable)
@@ -360,7 +365,7 @@ router.get("/liquidations", async (req, res): Promise<void> => {
         gte(liquidationEventsTable.occurredAt, since),
         gte(liquidationEventsTable.rank, startRank),
         lte(liquidationEventsTable.rank, endRank),
-        gte(liquidationEventsTable.notionalUsd, MIN_VISIBLE_LIQUIDATION_USD),
+        gte(liquidationEventsTable.notionalUsd, sizeBounds.minVisibleUsd),
       ),
     )
     .orderBy(desc(liquidationEventsTable.occurredAt))
@@ -371,7 +376,7 @@ router.get("/liquidations", async (req, res): Promise<void> => {
       events: events.map((event) => {
         return {
           ...event,
-          isLarge: classifyLiquidationSize(event.notionalUsd) === "large",
+          isLarge: classifyLiquidationSize(event.notionalUsd, sizeBounds) === "large",
           occurredAt: new Date(event.occurredAt),
         };
       }),
@@ -396,6 +401,18 @@ router.put("/liquidations/settings", async (req, res): Promise<void> => {
   const input = UpdateLiquidationSettingsBody.safeParse(req.body);
   if (!input.success) {
     res.status(400).json({ error: input.error.message });
+    return;
+  }
+  if (
+    input.data.manualRangeEnabled &&
+    (
+      input.data.smallRangeFromUsd < 2_000 ||
+      input.data.smallRangeToUsd <= input.data.smallRangeFromUsd
+    )
+  ) {
+    res.status(400).json({
+      error: "Для ручного диапазона укажите нижнюю границу не меньше $2 000 и верхнюю выше нижней.",
+    });
     return;
   }
   const [settings] = await db

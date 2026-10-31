@@ -14,6 +14,9 @@ import {
   classifyLiquidationSize,
   matchesLiquidationSizeFilter,
   type LiquidationSizeCategory,
+  type LiquidationSizeBounds,
+  MIN_VISIBLE_LIQUIDATION_USD,
+  resolveLiquidationSizeBounds,
 } from "./liquidation-size";
 import { sendTelegramText } from "./telegram";
 
@@ -125,12 +128,13 @@ function formatTelegramLiquidation(event: {
   notionalUsd: number;
   occurredAt: Date;
   sizeCategory: Exclude<LiquidationSizeCategory, "hidden">;
+  sizeBounds: LiquidationSizeBounds;
 }): string {
   const sideLabel = event.side === "long" ? "Лонги" : "Шорты";
   const sizeLabel = event.sizeCategory === "large" ? "Крупная" : "Небольшая";
   const sizeRange = event.sizeCategory === "small"
-    ? "$2,000–$10,000"
-    : "свыше $10,000";
+    ? `${formatUsd(event.sizeBounds.minVisibleUsd)}–${formatUsd(event.sizeBounds.smallMaxUsd)}`
+    : `свыше ${formatUsd(event.sizeBounds.smallMaxUsd)}`;
   const time = new Intl.DateTimeFormat("ru-RU", {
     hour: "2-digit",
     minute: "2-digit",
@@ -159,13 +163,15 @@ async function sendLiquidationAlerts(event: {
   notionalUsd: number;
   occurredAt: Date;
 }): Promise<void> {
-  const sizeCategory = classifyLiquidationSize(event.notionalUsd);
-  if (sizeCategory === "hidden") return;
+  if (event.notionalUsd < MIN_VISIBLE_LIQUIDATION_USD) return;
 
   const recipients = await db
     .select({
       telegramUserId: liquidationSettingsTable.telegramUserId,
       rankLimit: liquidationSettingsTable.rankLimit,
+      manualRangeEnabled: liquidationSettingsTable.manualRangeEnabled,
+      smallRangeFromUsd: liquidationSettingsTable.smallRangeFromUsd,
+      smallRangeToUsd: liquidationSettingsTable.smallRangeToUsd,
       deliveryFilter: liquidationSettingsTable.deliveryFilter,
       chatId: telegramChatsTable.chatId,
     })
@@ -187,9 +193,16 @@ async function sendLiquidationAlerts(event: {
 
   for (const recipient of recipients) {
     const bounds = getRankBounds(recipient.rankLimit);
+    const sizeBounds = resolveLiquidationSizeBounds(
+      recipient.manualRangeEnabled,
+      recipient.smallRangeFromUsd,
+      recipient.smallRangeToUsd,
+    );
+    const sizeCategory = classifyLiquidationSize(event.notionalUsd, sizeBounds);
     if (
       event.rank < bounds.start ||
       event.rank > bounds.end ||
+      sizeCategory === "hidden" ||
       !matchesLiquidationSizeFilter(sizeCategory, recipient.deliveryFilter)
     ) {
       continue;
@@ -224,6 +237,7 @@ async function sendLiquidationAlerts(event: {
         formatTelegramLiquidation({
           ...event,
           sizeCategory,
+          sizeBounds,
         }),
       );
       if (sent) {

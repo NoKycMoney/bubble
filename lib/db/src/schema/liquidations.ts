@@ -20,6 +20,9 @@ export const liquidationSettingsTable = pgTable("crypto_liquidation_settings", {
   rankLimit: integer("rank_limit").notNull().default(100),
   minLargeUsd: real("min_large_usd").notNull().default(1_000_000),
   autoThresholdEnabled: boolean("auto_threshold_enabled").notNull().default(true),
+  manualRangeEnabled: boolean("manual_range_enabled").notNull().default(false),
+  smallRangeFromUsd: real("small_range_from_usd").notNull().default(2_000),
+  smallRangeToUsd: real("small_range_to_usd").notNull().default(10_000),
   watchLiquidations: boolean("watch_liquidations").notNull().default(false),
   deliveryFilter: text("delivery_filter")
     .$type<LiquidationDeliveryFilter>()

@@ -218,6 +218,17 @@ export const LiquidationSettingsDeliveryFilter = {
 export interface LiquidationSettings {
   period: LiquidationSettingsPeriod;
   rankLimit: LiquidationSettingsRankLimit;
+  manualRangeEnabled: boolean;
+  /**
+     * @minimum 0
+     * @maximum 1000000000000
+     */
+  smallRangeFromUsd: number;
+  /**
+     * @minimum 0
+     * @maximum 1000000000000
+     */
+  smallRangeToUsd: number;
   watchLiquidations: boolean;
   deliveryFilter: LiquidationSettingsDeliveryFilter;
   updatedAt: string;
@@ -258,6 +269,17 @@ export const LiquidationSettingsInputDeliveryFilter = {
 export interface LiquidationSettingsInput {
   period: LiquidationSettingsInputPeriod;
   rankLimit: LiquidationSettingsInputRankLimit;
+  manualRangeEnabled: boolean;
+  /**
+     * @minimum 0
+     * @maximum 1000000000000
+     */
+  smallRangeFromUsd: number;
+  /**
+     * @minimum 0
+     * @maximum 1000000000000
+     */
+  smallRangeToUsd: number;
   watchLiquidations: boolean;
   deliveryFilter: LiquidationSettingsInputDeliveryFilter;
 }

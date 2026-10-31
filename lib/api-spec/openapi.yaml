@@ -363,19 +363,25 @@ components:
         streamConnected: { type: boolean }
     LiquidationSettings:
       type: object
-      required: [period, rankLimit, watchLiquidations, deliveryFilter, updatedAt]
+      required: [period, rankLimit, manualRangeEnabled, smallRangeFromUsd, smallRangeToUsd, watchLiquidations, deliveryFilter, updatedAt]
       properties:
         period: { type: string, enum: ["15m", "1h", "4h", "1d", "1w"] }
         rankLimit: { type: integer, enum: [10, 100, 200, 400, 500, 2000] }
+        manualRangeEnabled: { type: boolean }
+        smallRangeFromUsd: { type: number, minimum: 0, maximum: 1000000000000 }
+        smallRangeToUsd: { type: number, minimum: 0, maximum: 1000000000000 }
         watchLiquidations: { type: boolean }
         deliveryFilter: { type: string, enum: [all, large, small] }
         updatedAt: { type: string, format: date-time }
     LiquidationSettingsInput:
       type: object
-      required: [period, rankLimit, watchLiquidations, deliveryFilter]
+      required: [period, rankLimit, manualRangeEnabled, smallRangeFromUsd, smallRangeToUsd, watchLiquidations, deliveryFilter]
       properties:
         period: { type: string, enum: ["15m", "1h", "4h", "1d", "1w"] }
         rankLimit: { type: integer, enum: [10, 100, 200, 400, 500, 2000] }
+        manualRangeEnabled: { type: boolean }
+        smallRangeFromUsd: { type: number, minimum: 0, maximum: 1000000000000 }
+        smallRangeToUsd: { type: number, minimum: 0, maximum: 1000000000000 }
         watchLiquidations: { type: boolean }
         deliveryFilter: { type: string, enum: [all, large, small] }
     AlertsDashboard:

@@ -12,6 +12,17 @@ import type { LiquidationSettingsInputRankLimit } from './liquidationSettingsInp
 export interface LiquidationSettingsInput {
   period: LiquidationSettingsInputPeriod;
   rankLimit: LiquidationSettingsInputRankLimit;
+  manualRangeEnabled: boolean;
+  /**
+     * @minimum 0
+     * @maximum 1000000000000
+     */
+  smallRangeFromUsd: number;
+  /**
+     * @minimum 0
+     * @maximum 1000000000000
+     */
+  smallRangeToUsd: number;
   watchLiquidations: boolean;
   deliveryFilter: LiquidationSettingsInputDeliveryFilter;
 }

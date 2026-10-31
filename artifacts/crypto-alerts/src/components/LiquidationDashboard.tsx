@@ -34,6 +34,9 @@ type SettingsDraft = Pick<
   LiquidationSettings,
   | "period"
   | "rankLimit"
+  | "manualRangeEnabled"
+  | "smallRangeFromUsd"
+  | "smallRangeToUsd"
   | "watchLiquidations"
   | "deliveryFilter"
 >;
@@ -43,6 +46,9 @@ type SaveState = "saved" | "pending" | "saving" | "error";
 const DEFAULT_SETTINGS: SettingsDraft = {
   period: "1d",
   rankLimit: 100,
+  manualRangeEnabled: false,
+  smallRangeFromUsd: 2_000,
+  smallRangeToUsd: 10_000,
   watchLiquidations: false,
   deliveryFilter: "large",
 };
@@ -51,6 +57,9 @@ function settingsDraft(settings: LiquidationSettings): SettingsDraft {
   return {
     period: settings.period,
     rankLimit: settings.rankLimit,
+    manualRangeEnabled: settings.manualRangeEnabled,
+    smallRangeFromUsd: settings.smallRangeFromUsd,
+    smallRangeToUsd: settings.smallRangeToUsd,
     watchLiquidations: settings.watchLiquidations,
     deliveryFilter: settings.deliveryFilter,
   };
@@ -141,6 +150,10 @@ export default function LiquidationDashboard({ language }: { language: AppLangua
   const [saveState, setSaveState] = useState<SaveState>("saved");
   const savedFingerprint = useRef<string | null>(null);
   const saveTimer = useRef<number | null>(null);
+  const manualRangeInvalid = draft.manualRangeEnabled && (
+    draft.smallRangeFromUsd < 2_000 ||
+    draft.smallRangeToUsd <= draft.smallRangeFromUsd
+  );
 
   useEffect(() => {
     if (settingsLoaded || !settingsQuery.data) return;
@@ -151,6 +164,7 @@ export default function LiquidationDashboard({ language }: { language: AppLangua
   }, [settingsLoaded, settingsQuery.data]);
 
   const saveDraftNow = useCallback(() => {
+    if (manualRangeInvalid) return;
     if (saveTimer.current !== null) {
       window.clearTimeout(saveTimer.current);
       saveTimer.current = null;
@@ -174,10 +188,10 @@ export default function LiquidationDashboard({ language }: { language: AppLangua
         onError: () => setSaveState("error"),
       },
     );
-  }, [draft, queryClient, saveSettings]);
+  }, [draft, manualRangeInvalid, queryClient, saveSettings]);
 
   useEffect(() => {
-    if (!settingsLoaded || !settingsQuery.data) return;
+    if (!settingsLoaded || !settingsQuery.data || manualRangeInvalid) return;
     const fingerprint = settingsFingerprint(draft);
     if (fingerprint === savedFingerprint.current) return;
     setSaveState("pending");
@@ -190,7 +204,7 @@ export default function LiquidationDashboard({ language }: { language: AppLangua
       window.clearTimeout(timer);
       if (saveTimer.current === timer) saveTimer.current = null;
     };
-  }, [draft, saveDraftNow, settingsLoaded, settingsQuery.data]);
+  }, [draft, manualRangeInvalid, saveDraftNow, settingsLoaded, settingsQuery.data]);
 
   const visibleEvents = useMemo(() => {
     const events = eventsQuery.data?.events ?? [];
@@ -302,10 +316,66 @@ export default function LiquidationDashboard({ language }: { language: AppLangua
           <div>
             <strong>Размер ликвидаций</strong>
             <p>
-              Суммы меньше $2 000 не отображаются и не отправляются. Небольшие — $2 000–$10 000. Крупные — свыше $10 000.
+              {draft.manualRangeEnabled
+                ? "Ниже «От» суммы скрыты. Небольшие — от «От» до «До», крупные — выше «До»."
+                : "Ниже $2 000 суммы скрыты. Небольшие — $2 000–$10 000, крупные — свыше $10 000."}
             </p>
           </div>
+          <button
+            type="button"
+            className={`switch ${draft.manualRangeEnabled ? "on" : ""}`}
+            role="switch"
+            aria-checked={draft.manualRangeEnabled}
+            aria-label="Настроить диапазон вручную"
+            onClick={() => updateDraft("manualRangeEnabled", !draft.manualRangeEnabled)}
+            data-testid="toggle-liquidation-manual-range"
+          >
+            <span />
+          </button>
         </div>
+        {draft.manualRangeEnabled && (
+          <div className="liquidation-range-editor">
+            <label className="liquidation-range-field" htmlFor="liquidation-range-from">
+              <span>От, USD</span>
+              <div className="liquidation-amount-input">
+                <span>$</span>
+                <input
+                  id="liquidation-range-from"
+                  type="number"
+                  min={2_000}
+                  max={1_000_000_000_000}
+                  step={100}
+                  value={draft.smallRangeFromUsd}
+                  aria-invalid={manualRangeInvalid}
+                  onChange={(event) => updateDraft("smallRangeFromUsd", Number(event.currentTarget.value))}
+                  data-testid="input-liquidation-range-from"
+                />
+              </div>
+            </label>
+            <label className="liquidation-range-field" htmlFor="liquidation-range-to">
+              <span>До, USD</span>
+              <div className="liquidation-amount-input">
+                <span>$</span>
+                <input
+                  id="liquidation-range-to"
+                  type="number"
+                  min={Math.max(2_001, draft.smallRangeFromUsd + 1)}
+                  max={1_000_000_000_000}
+                  step={100}
+                  value={draft.smallRangeToUsd}
+                  aria-invalid={manualRangeInvalid}
+                  onChange={(event) => updateDraft("smallRangeToUsd", Number(event.currentTarget.value))}
+                  data-testid="input-liquidation-range-to"
+                />
+              </div>
+            </label>
+            {manualRangeInvalid && (
+              <p className="liquidation-range-error" role="alert">
+                Нижняя граница должна быть не меньше $2 000, а верхняя — больше нижней.
+              </p>
+            )}
+          </div>
+        )}
 
         <div className="liquidation-watch-row">
           <div>
@@ -366,7 +436,7 @@ export default function LiquidationDashboard({ language }: { language: AppLangua
           type="button"
           className="save-button liquidation-save-button"
           onClick={saveDraftNow}
-          disabled={!settingsLoaded || saveState === "saving"}
+          disabled={!settingsLoaded || saveState === "saving" || manualRangeInvalid}
           data-testid="button-save-liquidation-settings"
         >
           {saveState === "saving" ? "Сохраняем…" : "Сохранить правила"}

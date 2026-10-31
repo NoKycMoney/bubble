@@ -1781,6 +1781,27 @@ body { background:#050806; }
   line-height:1.5;
 }
 .liquidation-watch-row .switch { flex:none; }
+.liquidation-range-editor {
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:10px;
+  margin-top:14px;
+}
+.liquidation-range-field {
+  display:grid;
+  min-width:0;
+  gap:7px;
+  color:#90a598;
+  font:11px var(--app-font-mono);
+}
+.liquidation-range-field .liquidation-amount-input { min-height:44px;padding:0 10px; }
+.liquidation-range-field .liquidation-amount-input input { font-size:14px; }
+.liquidation-range-error {
+  grid-column:1 / -1;
+  margin:0;
+  color:#ff8796;
+  font-size:11px;
+}
 .liquidation-save-status {
   margin:13px 0 0;
   color:#82968a;
