@@ -5,7 +5,7 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
-import type { LiquidationSettingsDeliveryFilter } from './liquidationSettingsDeliveryFilter';
+import type { LiquidationSettingsDeliveryFiltersItem } from './liquidationSettingsDeliveryFiltersItem';
 import type { LiquidationSettingsPeriod } from './liquidationSettingsPeriod';
 import type { LiquidationSettingsRankLimit } from './liquidationSettingsRankLimit';
 
@@ -44,6 +44,10 @@ export interface LiquidationSettings {
      */
   smallRangeToUsd: number;
   watchLiquidations: boolean;
-  deliveryFilter: LiquidationSettingsDeliveryFilter;
+  /**
+     * @minItems 1
+     * @maxItems 3
+     */
+  deliveryFilters: LiquidationSettingsDeliveryFiltersItem[];
   updatedAt: Date;
 }

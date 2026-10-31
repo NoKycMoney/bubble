@@ -208,10 +208,10 @@ export const LiquidationSettingsRankLimit = {
   NUMBER_2000: 2000,
 } as const;
 
-export type LiquidationSettingsDeliveryFilter = typeof LiquidationSettingsDeliveryFilter[keyof typeof LiquidationSettingsDeliveryFilter];
+export type LiquidationSettingsDeliveryFiltersItem = typeof LiquidationSettingsDeliveryFiltersItem[keyof typeof LiquidationSettingsDeliveryFiltersItem];
 
 
-export const LiquidationSettingsDeliveryFilter = {
+export const LiquidationSettingsDeliveryFiltersItem = {
   all: 'all',
   large: 'large',
   small: 'small',
@@ -252,7 +252,11 @@ export interface LiquidationSettings {
      */
   smallRangeToUsd: number;
   watchLiquidations: boolean;
-  deliveryFilter: LiquidationSettingsDeliveryFilter;
+  /**
+     * @minItems 1
+     * @maxItems 3
+     */
+  deliveryFilters: LiquidationSettingsDeliveryFiltersItem[];
   updatedAt: string;
 }
 
@@ -279,10 +283,10 @@ export const LiquidationSettingsInputRankLimit = {
   NUMBER_2000: 2000,
 } as const;
 
-export type LiquidationSettingsInputDeliveryFilter = typeof LiquidationSettingsInputDeliveryFilter[keyof typeof LiquidationSettingsInputDeliveryFilter];
+export type LiquidationSettingsInputDeliveryFiltersItem = typeof LiquidationSettingsInputDeliveryFiltersItem[keyof typeof LiquidationSettingsInputDeliveryFiltersItem];
 
 
-export const LiquidationSettingsInputDeliveryFilter = {
+export const LiquidationSettingsInputDeliveryFiltersItem = {
   all: 'all',
   large: 'large',
   small: 'small',
@@ -323,7 +327,11 @@ export interface LiquidationSettingsInput {
      */
   smallRangeToUsd: number;
   watchLiquidations: boolean;
-  deliveryFilter: LiquidationSettingsInputDeliveryFilter;
+  /**
+     * @minItems 1
+     * @maxItems 3
+     */
+  deliveryFilters: LiquidationSettingsInputDeliveryFiltersItem[];
 }
 
 export interface AlertsDashboard {

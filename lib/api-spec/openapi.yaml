@@ -365,7 +365,7 @@ components:
         streamConnected: { type: boolean }
     LiquidationSettings:
       type: object
-      required: [period, rankLimit, manualRangeEnabled, allRangeFromUsd, allRangeToUsd, largeRangeFromUsd, largeRangeToUsd, smallRangeFromUsd, smallRangeToUsd, watchLiquidations, deliveryFilter, updatedAt]
+      required: [period, rankLimit, manualRangeEnabled, allRangeFromUsd, allRangeToUsd, largeRangeFromUsd, largeRangeToUsd, smallRangeFromUsd, smallRangeToUsd, watchLiquidations, deliveryFilters, updatedAt]
       properties:
         period: { type: string, enum: ["15m", "1h", "4h", "1d", "1w"] }
         rankLimit: { type: integer, enum: [10, 100, 200, 400, 500, 2000] }
@@ -377,11 +377,15 @@ components:
         smallRangeFromUsd: { type: number, minimum: 0, maximum: 1000000000000 }
         smallRangeToUsd: { type: number, minimum: 0, maximum: 1000000000000 }
         watchLiquidations: { type: boolean }
-        deliveryFilter: { type: string, enum: [all, large, small] }
+        deliveryFilters:
+          type: array
+          minItems: 1
+          maxItems: 3
+          items: { type: string, enum: [all, large, small] }
         updatedAt: { type: string, format: date-time }
     LiquidationSettingsInput:
       type: object
-      required: [period, rankLimit, manualRangeEnabled, allRangeFromUsd, allRangeToUsd, largeRangeFromUsd, largeRangeToUsd, smallRangeFromUsd, smallRangeToUsd, watchLiquidations, deliveryFilter]
+      required: [period, rankLimit, manualRangeEnabled, allRangeFromUsd, allRangeToUsd, largeRangeFromUsd, largeRangeToUsd, smallRangeFromUsd, smallRangeToUsd, watchLiquidations, deliveryFilters]
       properties:
         period: { type: string, enum: ["15m", "1h", "4h", "1d", "1w"] }
         rankLimit: { type: integer, enum: [10, 100, 200, 400, 500, 2000] }
@@ -393,7 +397,11 @@ components:
         smallRangeFromUsd: { type: number, minimum: 0, maximum: 1000000000000 }
         smallRangeToUsd: { type: number, minimum: 0, maximum: 1000000000000 }
         watchLiquidations: { type: boolean }
-        deliveryFilter: { type: string, enum: [all, large, small] }
+        deliveryFilters:
+          type: array
+          minItems: 1
+          maxItems: 3
+          items: { type: string, enum: [all, large, small] }
     AlertsDashboard:
       type: object
       required: [marketCoins, activeRules, alertsToday, telegramConnected, bitcoinChangePct, totalMarketCapUsd]

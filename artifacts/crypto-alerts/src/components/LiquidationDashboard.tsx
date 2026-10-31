@@ -4,6 +4,7 @@ import {
   Activity,
   ArrowDownRight,
   ArrowUpRight,
+  Check,
   ChevronRight,
   Clock3,
   Send,
@@ -42,7 +43,7 @@ type SettingsDraft = Pick<
   | "smallRangeFromUsd"
   | "smallRangeToUsd"
   | "watchLiquidations"
-  | "deliveryFilter"
+  | "deliveryFilters"
 >;
 type EventFilter = "all" | "large" | "small";
 type ThresholdTab = EventFilter;
@@ -72,7 +73,7 @@ const DEFAULT_SETTINGS: SettingsDraft = {
   smallRangeFromUsd: 2_000,
   smallRangeToUsd: 10_000,
   watchLiquidations: false,
-  deliveryFilter: "large",
+  deliveryFilters: ["large"],
 };
 
 function settingsDraft(settings: LiquidationSettings): SettingsDraft {
@@ -87,7 +88,7 @@ function settingsDraft(settings: LiquidationSettings): SettingsDraft {
     smallRangeFromUsd: settings.smallRangeFromUsd,
     smallRangeToUsd: settings.smallRangeToUsd,
     watchLiquidations: settings.watchLiquidations,
-    deliveryFilter: settings.deliveryFilter,
+    deliveryFilters: settings.deliveryFilters,
   };
 }
 
@@ -250,6 +251,15 @@ export default function LiquidationDashboard({ language }: { language: AppLangua
     key: K,
     value: SettingsDraft[K],
   ) => setDraft((current) => ({ ...current, [key]: value }));
+
+  const toggleDeliveryFilter = (filter: EventFilter) => {
+    const isSelected = draft.deliveryFilters.includes(filter);
+    if (isSelected && draft.deliveryFilters.length === 1) return;
+    const deliveryFilters = isSelected
+      ? draft.deliveryFilters.filter((item) => item !== filter)
+      : [...draft.deliveryFilters, filter];
+    updateDraft("deliveryFilters", deliveryFilters);
+  };
 
   const saveStatusText = saveState === "pending"
     ? "Изменения сохраняются…"
@@ -455,7 +465,7 @@ export default function LiquidationDashboard({ language }: { language: AppLangua
               <strong>Ликвидации для отправки</strong>
             </div>
             <p>
-              Выбор отправки не меняет пороги вкладок. Нужны оба включённых переключателя.
+              Отметьте один или несколько типов. Для отправки должны быть включены оба переключателя.
             </p>
           </div>
           <button
@@ -470,19 +480,33 @@ export default function LiquidationDashboard({ language }: { language: AppLangua
             <span />
           </button>
         </div>
-        <label className="liquidation-delivery-select" htmlFor="liquidation-delivery-filter">
-          <span>Тип отправки в Telegram</span>
-          <select
-            id="liquidation-delivery-filter"
-            value={draft.deliveryFilter}
-            onChange={(event) => updateDraft("deliveryFilter", event.currentTarget.value as EventFilter)}
-            data-testid="select-liquidation-delivery-filter"
+        <div className="liquidation-delivery-type">
+          <span className="liquidation-delivery-label">Тип отправки в Telegram</span>
+          <div
+            className="liquidation-kind-filters liquidation-delivery-filters"
+            role="group"
+            aria-label="Типы отправки в Telegram"
+            data-testid="liquidation-delivery-filters"
           >
-            <option value="all">Все</option>
-            <option value="large">Крупные</option>
-            <option value="small">Небольшие</option>
-          </select>
-        </label>
+            {THRESHOLD_TABS.map((tab) => {
+              const isSelected = draft.deliveryFilters.includes(tab.id);
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  className={`${tab.id}${isSelected ? " active" : ""}`}
+                  role="checkbox"
+                  aria-checked={isSelected}
+                  onClick={() => toggleDeliveryFilter(tab.id)}
+                  data-testid={`button-liquidation-delivery-${tab.id}`}
+                >
+                  {isSelected && <Check size={14} strokeWidth={2.5} aria-hidden="true" />}
+                  {tab.label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
         <button
           type="button"
           className="save-button liquidation-save-button"

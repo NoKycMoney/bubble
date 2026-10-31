@@ -43,6 +43,7 @@ import {
   getLiquidationStreamStatus,
 } from "../lib/liquidation-monitor";
 import {
+  resolveDeliveryFilters,
   isWithinLiquidationRange,
   resolveLiquidationSizeRanges,
 } from "../lib/liquidation-size";
@@ -398,7 +399,15 @@ router.get("/liquidations/settings", async (req, res): Promise<void> => {
     res.status(500).json({ error: "Не удалось загрузить настройки ликвидаций." });
     return;
   }
-  res.json(GetLiquidationSettingsResponse.parse(settings));
+  res.json(
+    GetLiquidationSettingsResponse.parse({
+      ...settings,
+      deliveryFilters: resolveDeliveryFilters(
+        settings.deliveryFilters,
+        settings.deliveryFilter,
+      ),
+    }),
+  );
 });
 
 router.put("/liquidations/settings", async (req, res): Promise<void> => {
@@ -431,15 +440,32 @@ router.put("/liquidations/settings", async (req, res): Promise<void> => {
     });
     return;
   }
+  const legacyDeliveryFilter = input.data.deliveryFilters[0] ?? "large";
   const [settings] = await db
     .insert(liquidationSettingsTable)
-    .values({ telegramUserId: userId, ...input.data })
+    .values({
+      telegramUserId: userId,
+      ...input.data,
+      deliveryFilter: legacyDeliveryFilter,
+    })
     .onConflictDoUpdate({
       target: liquidationSettingsTable.telegramUserId,
-      set: { ...input.data, updatedAt: new Date() },
+      set: {
+        ...input.data,
+        deliveryFilter: legacyDeliveryFilter,
+        updatedAt: new Date(),
+      },
     })
     .returning();
-  res.json(UpdateLiquidationSettingsResponse.parse(settings));
+  res.json(
+    UpdateLiquidationSettingsResponse.parse({
+      ...settings,
+      deliveryFilters: resolveDeliveryFilters(
+        settings.deliveryFilters,
+        settings.deliveryFilter,
+      ),
+    }),
+  );
 });
 
 router.get("/alerts/dashboard", async (req, res): Promise<void> => {

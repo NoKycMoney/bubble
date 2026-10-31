@@ -13,6 +13,7 @@ import { logger } from "./logger";
 import {
   classifyLiquidationSize,
   matchesLiquidationSizeFilter,
+  resolveDeliveryFilters,
   type LiquidationSizeCategory,
   type LiquidationSizeRanges,
   MIN_VISIBLE_LIQUIDATION_USD,
@@ -181,6 +182,7 @@ async function sendLiquidationAlerts(event: {
       largeRangeToUsd: liquidationSettingsTable.largeRangeToUsd,
       smallRangeFromUsd: liquidationSettingsTable.smallRangeFromUsd,
       smallRangeToUsd: liquidationSettingsTable.smallRangeToUsd,
+      deliveryFilters: liquidationSettingsTable.deliveryFilters,
       deliveryFilter: liquidationSettingsTable.deliveryFilter,
       chatId: telegramChatsTable.chatId,
     })
@@ -203,18 +205,25 @@ async function sendLiquidationAlerts(event: {
   for (const recipient of recipients) {
     const bounds = getRankBounds(recipient.rankLimit);
     const sizeRanges = resolveLiquidationSizeRanges(recipient);
-    const sizeCategory = classifyLiquidationSize(event.notionalUsd, sizeRanges);
+    const deliveryFilters = resolveDeliveryFilters(
+      recipient.deliveryFilters,
+      recipient.deliveryFilter,
+    );
+    const classifiedCategory = classifyLiquidationSize(event.notionalUsd, sizeRanges);
+    const matchingDeliveryFilter = deliveryFilters.find((filter) =>
+      matchesLiquidationSizeFilter(event.notionalUsd, filter, sizeRanges),
+    );
     if (
       event.rank < bounds.start ||
       event.rank > bounds.end ||
-      !matchesLiquidationSizeFilter(
-        event.notionalUsd,
-        recipient.deliveryFilter,
-        sizeRanges,
-      )
+      !matchingDeliveryFilter
     ) {
       continue;
     }
+    const sizeCategory =
+      classifiedCategory && deliveryFilters.includes(classifiedCategory)
+        ? classifiedCategory
+        : matchingDeliveryFilter;
 
     const alertId = randomUUID();
     const [created] = await db
@@ -244,7 +253,7 @@ async function sendLiquidationAlerts(event: {
         recipient.chatId,
         formatTelegramLiquidation({
           ...event,
-          sizeCategory: sizeCategory ?? recipient.deliveryFilter,
+          sizeCategory,
           sizeRanges,
         }),
       );

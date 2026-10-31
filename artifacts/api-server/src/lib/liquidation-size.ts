@@ -63,6 +63,18 @@ export function matchesLiquidationSizeFilter(
   return isWithinLiquidationRange(notionalUsd, ranges[filter]);
 }
 
+export function resolveDeliveryFilters(
+  deliveryFilters: LiquidationSizeFilter[],
+  legacyDeliveryFilter: LiquidationSizeFilter,
+): LiquidationSizeFilter[] {
+  const normalized = [...new Set(deliveryFilters)];
+  if (normalized.length === 0) return [legacyDeliveryFilter];
+  if (normalized.length === 1 && normalized[0] === "large" && legacyDeliveryFilter !== "large") {
+    return [legacyDeliveryFilter];
+  }
+  return normalized;
+}
+
 export function classifyLiquidationSize(
   notionalUsd: number,
   ranges: LiquidationSizeRanges,

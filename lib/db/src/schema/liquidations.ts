@@ -1,3 +1,4 @@
+import { sql } from "drizzle-orm";
 import {
   index,
   boolean,
@@ -28,6 +29,11 @@ export const liquidationSettingsTable = pgTable("crypto_liquidation_settings", {
   smallRangeFromUsd: real("small_range_from_usd").notNull().default(2_000),
   smallRangeToUsd: real("small_range_to_usd").notNull().default(10_000),
   watchLiquidations: boolean("watch_liquidations").notNull().default(false),
+  deliveryFilters: text("delivery_filters")
+    .array()
+    .$type<LiquidationDeliveryFilter[]>()
+    .notNull()
+    .default(sql`ARRAY['large']::text[]`),
   deliveryFilter: text("delivery_filter")
     .$type<LiquidationDeliveryFilter>()
     .notNull()
