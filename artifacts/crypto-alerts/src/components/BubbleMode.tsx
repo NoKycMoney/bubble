@@ -19,7 +19,9 @@ import { LocalizedTree, type AppLanguage } from '@/lib/i18n';
 type BubbleModeProps = {
   language: AppLanguage;
   coins: MarketCoin[];
-  range: number;
+  rankFrom: number;
+  rankTo: number;
+  totalPairs: number;
   topRankLimit: TopRankLimit | null;
   marketLoading: boolean;
   period: MarketCoinHistoryPeriod;
@@ -102,7 +104,9 @@ function BubbleLogo({ image, symbol, compact }: { image: string; symbol: string;
 function BubbleMode({
   language,
   coins,
-  range,
+  rankFrom,
+  rankTo,
+  totalPairs,
   topRankLimit,
   marketLoading,
   period,
@@ -117,8 +121,13 @@ function BubbleMode({
   onThresholdsApply,
   onClose,
 }: BubbleModeProps) {
-  const rankBounds = topRankLimit === null ? getRankRangeBounds(range) : { start: 1, end: topRankLimit };
-  const rangeMenuLabel = topRankLimit === null ? rankRangeLabel(range) : `ТОП-${topRankLimit}`;
+  const rankBounds = topRankLimit === null ? { start: rankFrom, end: rankTo } : { start: 1, end: topRankLimit };
+  const rangeMenuLabel = topRankLimit === null ? `Ранг ${rankFrom}–${rankTo}` : `ТОП-${topRankLimit}`;
+  const rankRangeMatches = (value: number) => {
+    if (topRankLimit !== null) return false;
+    const bounds = getRankRangeBounds(value, totalPairs);
+    return rankFrom === bounds.start && rankTo === bounds.end;
+  };
   const rankedCoins = useMemo(
     () => [...coins].filter(coin => coin.rank >= rankBounds.start && coin.rank <= rankBounds.end).sort((a, b) => a.rank - b.rank),
     [coins, rankBounds.end, rankBounds.start],
@@ -166,7 +175,7 @@ function BubbleMode({
   }, [changeThresholdFromPct, changeThresholdToPct, period, sortMode]);
 
   const movementParams: GetMarketCoinMovementsParams = {
-    range: (topRankLimit === null ? marketQueryRange(range) : 1000) as GetMarketCoinMovementsParams['range'],
+    range: marketQueryRange(topRankLimit === null ? rankTo : topRankLimit) as GetMarketCoinMovementsParams['range'],
     period,
   };
   const movementQuery = useGetMarketCoinMovements(movementParams, {
@@ -303,7 +312,7 @@ function BubbleMode({
 
   useEffect(() => {
     setPositions({});
-  }, [period, range]);
+  }, [period, rankFrom, rankTo, topRankLimit]);
 
   useEffect(() => {
     if (!rangeMenuOpen) return;
@@ -613,14 +622,15 @@ function BubbleMode({
               ))}
               <div className="bubble-range-menu-heading"><span>СТРАНИЦЫ</span><span>АКТИВОВ</span></div>
               {RANK_RANGES.map(value => {
-                const bounds = getRankRangeBounds(value);
+                const bounds = getRankRangeBounds(value, totalPairs);
+                const selected = rankRangeMatches(value);
                 return (
                 <button
                   key={value}
                   type="button"
                   role="option"
-                  aria-selected={topRankLimit === null && range === value}
-                  className={`bubble-range-option${topRankLimit === null && range === value ? ' selected' : ''}`}
+                  aria-selected={selected}
+                  className={`bubble-range-option${selected ? ' selected' : ''}`}
                   onClick={() => {
                     onTopRankChange(null);
                     onRangeChange(value);

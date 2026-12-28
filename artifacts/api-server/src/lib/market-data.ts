@@ -1,3 +1,5 @@
+import { logger } from "./logger";
+
 export interface MarketCoin {
   symbol: string;
   name: string;
@@ -61,11 +63,13 @@ interface BinanceDailyTicker {
   symbol: string;
   priceChangePercent: string;
   lastPrice: string;
+  quoteVolume?: string;
 }
 
 interface BinanceDailyMarketData {
   priceUsd: number;
   change24h: number;
+  quoteVolumeUsd: number | null;
 }
 
 interface MarketCache {
@@ -77,6 +81,7 @@ interface MarketCache {
 interface RankedFuturesAsset {
   coin: MarketCoin;
   futuresSymbol: string;
+  turnoverRank24h: number | null;
 }
 
 let cache: MarketCache | null = null;
@@ -92,10 +97,45 @@ const FRESH_FOR_MS = 90_000;
 const STALE_FOR_MS = 15 * 60_000;
 const HISTORY_CACHE_MS = 30_000;
 const MOVEMENT_CACHE_MS = 60_000;
+const PARTIAL_MOVEMENT_CACHE_MS = 15_000;
 const BINANCE_FUTURES_SYMBOLS_CACHE_MS = 30 * 60_000;
 const BINANCE_24H_CACHE_MS = 60_000;
-const MOVEMENT_REQUEST_CONCURRENCY = 12;
+const MOVEMENT_REQUEST_CONCURRENCY = 8;
 const BINANCE_FUTURES_QUOTE_ASSET = "USDT";
+let binanceCooldownUntil = 0;
+let activeMovementRequests = 0;
+const movementRequestWaiters: Array<() => void> = [];
+
+function retryAfterMs(response: Response): number | null {
+  const value = response.headers.get("retry-after");
+  if (!value) return null;
+  const seconds = Number(value);
+  if (Number.isFinite(seconds) && seconds > 0) return seconds * 1000;
+  const timestamp = Date.parse(value);
+  return Number.isFinite(timestamp) ? Math.max(0, timestamp - Date.now()) : null;
+}
+
+async function fetchBinance(
+  input: string | URL,
+  timeoutMs = 25_000,
+): Promise<Response> {
+  const waitMs = binanceCooldownUntil - Date.now();
+  if (waitMs > 0) {
+    throw new Error(`Binance Futures rate-limit cooldown (${Math.ceil(waitMs / 1000)}s remaining)`);
+  }
+  const response = await fetch(input, {
+    headers: { accept: "application/json" },
+    signal: AbortSignal.timeout(timeoutMs),
+  });
+  if (response.status === 418 || response.status === 429) {
+    const minimumDelay = response.status === 418 ? 5 * 60_000 : 60_000;
+    const delay = Math.max(minimumDelay, retryAfterMs(response) ?? 0);
+    binanceCooldownUntil = Math.max(binanceCooldownUntil, Date.now() + delay);
+  } else if (response.ok && binanceCooldownUntil <= Date.now()) {
+    binanceCooldownUntil = 0;
+  }
+  return response;
+}
 
 const historyWindows: Record<
   MarketHistoryPeriod,
@@ -122,7 +162,7 @@ const historyCache = new Map<
 >();
 const movementCache = new Map<
   string,
-  { value: MarketMovementSnapshot; fetchedAt: number }
+  { value: MarketMovementSnapshot; fetchedAt: number; cacheMs: number }
 >();
 const movementPending = new Map<string, Promise<MarketMovementSnapshot>>();
 const symbolAliases: Record<string, string[]> = {
@@ -134,6 +174,24 @@ const symbolAliases: Record<string, string[]> = {
 };
 
 export class MarketHistoryUnavailableError extends Error {}
+
+async function withMovementRequestLimit<T>(task: () => Promise<T>): Promise<T> {
+  if (activeMovementRequests >= MOVEMENT_REQUEST_CONCURRENCY) {
+    await new Promise<void>((resolve) => movementRequestWaiters.push(resolve));
+  } else {
+    activeMovementRequests += 1;
+  }
+  try {
+    return await task();
+  } finally {
+    const next = movementRequestWaiters.shift();
+    if (next) {
+      next();
+    } else {
+      activeMovementRequests -= 1;
+    }
+  }
+}
 
 async function fetchMarketPages(): Promise<MarketCache> {
   const url = new URL("https://api.coinpaprika.com/v1/tickers");
@@ -207,10 +265,7 @@ async function getBinanceFuturesSymbols(): Promise<Set<string>> {
   if (binanceFuturesSymbolsPending) return binanceFuturesSymbolsPending;
 
   binanceFuturesSymbolsPending = (async () => {
-    const response = await fetch("https://fapi.binance.com/fapi/v1/exchangeInfo", {
-      headers: { accept: "application/json" },
-      signal: AbortSignal.timeout(25_000),
-    });
+    const response = await fetchBinance("https://fapi.binance.com/fapi/v1/exchangeInfo");
     if (!response.ok) {
       throw new Error(`Binance Futures exchangeInfo returned HTTP ${response.status}`);
     }
@@ -248,10 +303,7 @@ async function getBinance24hChanges(): Promise<Map<string, BinanceDailyMarketDat
   if (binance24hPending) return binance24hPending;
 
   binance24hPending = (async () => {
-    const response = await fetch("https://fapi.binance.com/fapi/v1/ticker/24hr", {
-      headers: { accept: "application/json" },
-      signal: AbortSignal.timeout(25_000),
-    });
+    const response = await fetchBinance("https://fapi.binance.com/fapi/v1/ticker/24hr");
     if (!response.ok) {
       throw new Error(`Binance Futures 24-hour ticker returned HTTP ${response.status}`);
     }
@@ -263,13 +315,20 @@ async function getBinance24hChanges(): Promise<Map<string, BinanceDailyMarketDat
     for (const item of payload as BinanceDailyTicker[]) {
       const change = Number(item.priceChangePercent);
       const price = Number(item.lastPrice);
+      const quoteVolume = Number(item.quoteVolume);
       if (
         typeof item.symbol === "string" &&
         Number.isFinite(change) &&
         Number.isFinite(price) &&
         price > 0
       ) {
-        marketData.set(item.symbol, { priceUsd: price, change24h: change });
+        marketData.set(item.symbol, {
+          priceUsd: price,
+          change24h: change,
+          quoteVolumeUsd: Number.isFinite(quoteVolume) && quoteVolume >= 0
+            ? quoteVolume
+            : null,
+        });
       }
     }
     binance24hCache = { value: marketData, fetchedAt: Date.now() };
@@ -297,12 +356,14 @@ function getBinanceFuturesSymbol(
 
 export async function getMarketCoins(limit: number): Promise<{
   range: number;
+  totalPairs: number;
   updatedAt: string;
   coins: MarketCoin[];
 }> {
   const rankedAssets = await getRankedFuturesAssets();
   return {
     range: limit,
+    totalPairs: rankedAssets.length,
     updatedAt: new Date().toISOString(),
     coins: rankedAssets
       .filter((asset) => asset.coin.rank <= limit)
@@ -316,6 +377,18 @@ async function getRankedFuturesAssets(): Promise<RankedFuturesAsset[]> {
     getBinanceFuturesSymbols(),
     getBinance24hChanges(),
   ]);
+  const turnoverRankBySymbol = new Map<string, number>();
+  [...futuresSymbols]
+    .filter((symbol) => {
+      const quoteVolumeUsd = dailyChanges.get(symbol)?.quoteVolumeUsd;
+      return quoteVolumeUsd !== null && quoteVolumeUsd !== undefined;
+    })
+    .sort((a, b) => {
+      const volumeA = dailyChanges.get(a)?.quoteVolumeUsd ?? 0;
+      const volumeB = dailyChanges.get(b)?.quoteVolumeUsd ?? 0;
+      return volumeB - volumeA || a.localeCompare(b);
+    })
+    .forEach((symbol, index) => turnoverRankBySymbol.set(symbol, index + 1));
   const tickersByFuturesSymbol = new Map<string, CoinPaprikaTicker>();
   for (const ticker of snapshot.coins) {
     if (!Number.isFinite(ticker.quotes?.USD?.market_cap)) continue;
@@ -345,10 +418,14 @@ async function getRankedFuturesAssets(): Promise<RankedFuturesAsset[]> {
         change24h: futuresMarketData.change24h,
         marketCapUsd: ticker?.quotes?.USD?.market_cap ?? 0,
         image: ticker
-          ? `https://static.coinpaprika.com/coin/${encodeURIComponent(ticker.id)}/logo.png`
+          ? `/api/market/coin-logo?coinId=${encodeURIComponent(ticker.id)}`
           : "",
       };
-      return [{ coin, futuresSymbol }];
+      return [{
+        coin,
+        futuresSymbol,
+        turnoverRank24h: turnoverRankBySymbol.get(futuresSymbol) ?? null,
+      }];
     })
     .sort(
       (a, b) =>
@@ -364,11 +441,15 @@ async function getRankedFuturesAssets(): Promise<RankedFuturesAsset[]> {
 
 export async function getRankedFuturesMarkets(
   limit: number,
-): Promise<Array<MarketCoin & { futuresSymbol: string }>> {
+): Promise<Array<MarketCoin & { futuresSymbol: string; turnoverRank24h: number | null }>> {
   const assets = await getRankedFuturesAssets();
   return assets
     .filter((asset) => asset.coin.rank <= limit)
-    .map((asset) => ({ ...asset.coin, futuresSymbol: asset.futuresSymbol }));
+    .map((asset) => ({
+      ...asset.coin,
+      futuresSymbol: asset.futuresSymbol,
+      turnoverRank24h: asset.turnoverRank24h,
+    }));
 }
 
 async function fetchBinanceCandles(
@@ -383,10 +464,7 @@ async function fetchBinanceCandles(
     interval,
     limit: String(limit),
   }).toString();
-  const response = await fetch(url, {
-    headers: { accept: "application/json" },
-    signal: AbortSignal.timeout(timeoutMs),
-  });
+  const response = await fetchBinance(url, timeoutMs);
 
   if (response.status === 400) return null;
   if (!response.ok) {
@@ -434,12 +512,13 @@ export async function getMarketCoinMovements(
 ): Promise<MarketMovementSnapshot> {
   const cacheKey = `${range}:${period}`;
   const cached = movementCache.get(cacheKey);
-  if (cached && Date.now() - cached.fetchedAt < MOVEMENT_CACHE_MS) {
+  if (cached && Date.now() - cached.fetchedAt < cached.cacheMs) {
     return cached.value;
   }
   const inFlight = movementPending.get(cacheKey);
   if (inFlight) return inFlight;
 
+  let failedRequestCount = 0;
   const pending = (async () => {
     const rankedAssets = (await getRankedFuturesAssets())
       .filter((asset) => asset.coin.rank <= range);
@@ -450,29 +529,43 @@ export async function getMarketCoinMovements(
           rankedAssets,
           MOVEMENT_REQUEST_CONCURRENCY,
           async ({ futuresSymbol }) => {
-            const window = movementWindows[period];
-            const candles = await fetchBinanceCandles(
-              futuresSymbol,
-              window.interval,
-              window.limit,
-              8_000,
-            );
-            if (!candles || candles.points.length < window.limit) return null;
-            const points = candles.points.slice(-window.limit);
-            const first = points[0];
-            const last = points[points.length - 1];
-            const elapsed = Date.parse(last.timestamp) - Date.parse(first.timestamp);
-            if (
-              !Number.isFinite(elapsed) ||
-              elapsed < window.windowMs ||
-              first.priceUsd <= 0
-            ) {
+            try {
+              return await withMovementRequestLimit(async () => {
+                const window = movementWindows[period];
+                const candles = await fetchBinanceCandles(
+                  futuresSymbol,
+                  window.interval,
+                  window.limit,
+                  8_000,
+                );
+                if (!candles || candles.points.length < window.limit) return null;
+                const points = candles.points.slice(-window.limit);
+                const first = points[0];
+                const last = points[points.length - 1];
+                const elapsed = Date.parse(last.timestamp) - Date.parse(first.timestamp);
+                if (
+                  !Number.isFinite(elapsed) ||
+                  elapsed < window.windowMs ||
+                  first.priceUsd <= 0
+                ) {
+                  return null;
+                }
+                const changePct = ((last.priceUsd / first.priceUsd) - 1) * 100;
+                return Number.isFinite(changePct) ? changePct : null;
+              });
+            } catch {
+              failedRequestCount += 1;
               return null;
             }
-            return ((last.priceUsd / first.priceUsd) - 1) * 100;
           },
         );
 
+    if (failedRequestCount > 0) {
+      logger.warn(
+        { period, failedRequests: failedRequestCount, totalAssets: rankedAssets.length },
+        "Some Binance Futures candle requests failed; skipping unavailable assets",
+      );
+    }
     const coins = rankedAssets.map(({ coin }, index) => ({
       ...coin,
       changePct: periodChanges[index],
@@ -488,7 +581,14 @@ export async function getMarketCoinMovements(
   movementPending.set(cacheKey, pending);
   try {
     const value = await pending;
-    movementCache.set(cacheKey, { value, fetchedAt: Date.now() });
+    const hasUsableChanges = value.coins.some((coin) => coin.changePct !== null);
+    if (hasUsableChanges) {
+      movementCache.set(cacheKey, {
+        value,
+        fetchedAt: Date.now(),
+        cacheMs: failedRequestCount > 0 ? PARTIAL_MOVEMENT_CACHE_MS : MOVEMENT_CACHE_MS,
+      });
+    }
     if (movementCache.size > 30) {
       const oldestKey = movementCache.keys().next().value;
       if (oldestKey) movementCache.delete(oldestKey);

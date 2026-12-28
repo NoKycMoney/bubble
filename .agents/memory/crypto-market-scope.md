@@ -8,15 +8,20 @@ description: Product constraints for Binance instruments, price/liquidation sign
 - Market data refreshes every 30 seconds regardless of Telegram delivery state.
 - Start/Stop toggles Telegram delivery only; reports remain available in the app while Telegram delivery is stopped.
 - Price-signal filters are All/Growth/Fall; they sort by strongest move and persist the Telegram direction, while opposite-direction alerts remain app-only.
-- Send Telegram price alerts as image cards modeled on the user's reference, with the percentage aligned to the right edge.
+- Send Telegram price alerts with the base ticker prominent, futures pair smaller and gray, and the same shared palette as liquidation cards.
+  **Why:** The user specified the compact ticker/pair layout and matching Mini App colors for signal cards.
+  **How to apply:** Show “BASE FUTURESPAIR” without a name in parentheses; price cards are 1200×270, with background-colored outer borders and shared green/pink accents.
+- Send Telegram liquidation alerts as image cards matching the user's reference, using the Mini App's green/red palette.
+  **Why:** The user asked for liquidation notifications in this visual format, specified Mini App colors, and requested a taller liquidation-only card.
+  **How to apply:** Use 1200×450 dimensions; omit the Binance USDT-M Futures header; put the amount under its label, show the futures pair in gray, and keep event side, exact price, UTC time, turnover rank, and the original inner border. Keep “Ликвидация лонга/шорта” without a size adjective.
 - Keep the price-signal results area a stable height across period and direction changes so changing signal counts do not shift the settings below.
 - Keep each timeframe's From/To range and price-alert enablement independent; resetting the range changes only the selected timeframe to 0–100%.
   **Why:** The user explicitly asked for notifications to be enabled or disabled separately per timeframe.
   **How to apply:** The toggle below the timeframe selector changes only the selected period. When converting legacy settings, preserve the old toggle for its saved period and leave other periods off.
 - Bubble mode shares the market range, period, change bounds, and direction filters; stronger absolute changes render above weaker bubbles, with symbol fallbacks for missing logos.
-- Collect live Binance USDⓈ-M liquidation events for ranked assets and retain the rolling eight-day window. Hide amounts below $2,000; defaults are All $2,000–$10,000,000, Large $10,000–$10,000,000, Small $2,000–$10,000.
-- **Why:** The user kept the $2,000 floor and asked for an independent manual threshold on each liquidation category.
-- **How to apply:** Enforce the $2,000 floor in the API and Telegram delivery; when manual mode is enabled, preserve separate per-user ranges for All, Large, and Small.
+- Collect live Binance USDⓈ-M liquidation events for ranked assets and retain the rolling eight-day window. Default ranges are All $2,000–$10,000,000, Large $10,000–$10,000,000, Small $2,000–$10,000; manual ranges may start at any nonnegative amount.
+- **Why:** The user requested arbitrary manual liquidation amounts, replacing the previous $2,000 minimum only for manual ranges.
+- **How to apply:** Keep default/automatic thresholds unchanged; honor the exact per-user manual ranges for All, Large, and Small in the app and Telegram, including values below $2,000.
 - Keep the separate All/Large/Small threshold tabs above their inputs; Telegram delivery types are independently multi-selectable with checkmarks, and manual fields show only when enabled.
 - Preserve the exchange-reported liquidation price in Telegram alerts and app history; do not round it to cents. Keep numeric precision for calculations and the source decimal text for display.
   **Why:** The user explicitly corrected the rounded price shown in the liquidation message.
@@ -29,6 +34,12 @@ description: Product constraints for Binance instruments, price/liquidation sign
   **Why:** Workspace domains can refer to a development host, while Telegram needs a public HTTPS URL.
   **How to apply:** Use the verified deployment URL as `TELEGRAM_MINI_APP_URL` in production; use the development domain only outside production.
 - Use a project-wide Reserved VM deployment so Telegram polling and market monitoring can run continuously while the Mini App is closed.
+- Use an external PostgreSQL connection through `EXTERNAL_DATABASE_URL` when this app is configured for the user's external database; do not overwrite Replit's managed `DATABASE_URL`.
+  **Why:** The user chose an external PostgreSQL database for the app's signals and liquidation data.
+  **How to apply:** Test connectivity before querying app tables. Do not push or alter an external schema until its target is verified and the user confirms the schema change.
+- The header counter counts unique Telegram accounts that pressed `/start` since the last reset; opening the Mini App alone never increments it.
+  **Why:** The user asked to count bot Start users and reset the prior app-visit counter.
+  **How to apply:** Derive the count from Telegram `/start` records after the reset time; resetting the counter must not delete Telegram links or user settings.
 
 **Why:** The user selected USDT-M Futures, specified global ranks sorted by market capitalization within that eligible universe, clarified the combined-range label and Telegram control behavior, repeated that Bubble should start off, chose an always-on VM, specified that All/Growth/Fall filters determine price-alert Telegram routing, asked for independent price ranges per timeframe, a stable signal-feed layout, Telegram price alerts as image cards, a mode-specific Binance subtitle under the logo, a Russian/English interface that opens in English for new visitors, Telegram menu controls with an English welcome, and separate liquidation ranges with multi-select Telegram delivery.
 
@@ -36,11 +47,11 @@ description: Product constraints for Binance instruments, price/liquidation sign
 
 - Keep each user's current alert and filter settings server-side under their verified Telegram identity, and save changes automatically so they persist after closing the Mini App.
 - The unique-IP counter stores versioned keyed HMAC fingerprints, never raw IPs; keep the HMAC key stable and bump the version only when resetting the displayed total.
-- Price-signal history is enabled by default and limited to a rolling 24-hour window. Turning it off hides new in-app history but does not stop Telegram delivery.
+- Price-signal history is enabled by default and limited to a rolling 24-hour window. Signals routed to Telegram must remain visible in the app's recent-events feed even when history saving is off.
 
-**Why:** The user requested a default-on 24-hour history control beside the signal record count.
+**Why:** The user explicitly requires Telegram-delivered signals to appear in recent events.
 
-**How to apply:** Persist this preference per Telegram user; keep alert deduplication and Telegram sending independent from app-history visibility.
+**How to apply:** Persist this preference per Telegram user; expose records when history is enabled or Telegram delivery succeeded/was selected. Keep Telegram delivery independent from the history switch.
 
 **Why:** The user asked for each guest's settings to stay separate and survive app closure, and requested a unique-IP counter that can be reset without storing raw IP addresses.
 

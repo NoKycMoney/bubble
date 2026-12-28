@@ -7,10 +7,13 @@
  */
 import type { MarketMovementCoin } from './marketMovementCoin';
 import type { MarketMovementSnapshotPeriod } from './marketMovementSnapshotPeriod';
-import type { MarketMovementSnapshotRange } from './marketMovementSnapshotRange';
 
 export interface MarketMovementSnapshot {
-  range: MarketMovementSnapshotRange;
+  /**
+     * @minimum 1
+     * @maximum 2000
+     */
+  range: number;
   period: MarketMovementSnapshotPeriod;
   updatedAt: Date;
   coins: MarketMovementCoin[];

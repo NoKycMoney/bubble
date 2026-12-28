@@ -5,7 +5,7 @@ import { Alert, AlertSettings } from '@workspace/api-client-react';
 import type { GetMarketCoinMovementsParams, MarketCoin } from '@workspace/api-client-react';
 import BubbleMode from '@/components/BubbleMode';
 import LiquidationDashboard from '@/components/LiquidationDashboard';
-import { getRankRangeBounds, marketQueryRange, RANK_RANGES, rankRangeLabel, rankRangeOptionLabel, TOP_RANK_LIMITS, type RankRange, type TopRankLimit } from '@/lib/rank-range';
+import { ALL_ASSETS_RANGE, getRankRangeBounds, marketQueryRange, parseRankInput, RANK_RANGES, rankRangeLabel, rankRangeOptionLabel, TOP_RANK_LIMITS, type RankRange, type TopRankLimit } from '@/lib/rank-range';
 import { LocalizedTree, type AppLanguage } from '@/lib/i18n';
 import {
   getGetAlertSettingsQueryKey,
@@ -13,7 +13,6 @@ import {
   getGetMarketCoinMovementsQueryKey,
   getGetMarketCoinsQueryKey,
   getGetTelegramStatusQueryKey,
-  getGetUniqueIpCountQueryKey,
   getListAlertsQueryKey,
   useGetAlertSettings,
   useGetAlertsDashboard,
@@ -24,7 +23,6 @@ import {
   useHealthCheck,
   useListAlerts,
   useUpdateAlertSettings,
-  useTrackUniqueVisitor,
   updateAlertSettings,
   setAuthTokenGetter,
 } from '@workspace/api-client-react';
@@ -80,6 +78,7 @@ function getChangeForPeriod(coin: Pick<MarketCoin, 'rank' | 'change24h'>, period
   return period === '1d' ? coin.change24h : changes[period].get(coin.rank);
 }
 const blankSettings: AlertSettings = {
+  rankFrom: 1,
   rankLimit: 100,
   changePeriod: '1d',
   changeSortMode: 'marketCap',
@@ -94,6 +93,7 @@ const blankSettings: AlertSettings = {
 };
 function settingsValues(settings: AlertSettings) {
   return JSON.stringify({
+    rankFrom: settings.rankFrom,
     rankLimit: settings.rankLimit,
     changePeriod: settings.changePeriod,
     changeSortMode: settings.changeSortMode,
@@ -107,6 +107,7 @@ function settingsValues(settings: AlertSettings) {
 function settingsInput(settings: AlertSettings) {
   const selectedThreshold = settings.changeThresholdsByPeriod[settings.changePeriod];
   return {
+    rankFrom: settings.rankFrom,
     rankLimit: settings.rankLimit,
     changePeriod: settings.changePeriod,
     changeSortMode: settings.changeSortMode,
@@ -118,6 +119,15 @@ function settingsInput(settings: AlertSettings) {
     telegramAlertsEnabled: settings.telegramAlertsEnabled,
     telegramDirection: settings.telegramDirection,
   };
+}
+function rankPresetMatches(range: number, rankFrom: number, rankTo: number, totalPairs: number) {
+  const bounds = getRankRangeBounds(range, totalPairs);
+  const expectedTo = range === ALL_ASSETS_RANGE || range === 1000 ? 2000 : bounds.end;
+  return rankFrom === bounds.start && rankTo === expectedTo;
+}
+function rankPresetFor(rankFrom: number, rankTo: number, totalPairs: number): RankRange {
+  return RANK_RANGES.find(range => rankPresetMatches(range, rankFrom, rankTo, totalPairs))
+    ?? ALL_ASSETS_RANGE;
 }
 
 function currency(value?: number | null, compact = false, language: AppLanguage = 'ru') {
@@ -187,17 +197,13 @@ function AlertRow({ alert, language }: { alert: Alert; language: AppLanguage }) 
 function AppHome() {
   const queryClient = useQueryClient();
   const [language, setLanguage] = useState<AppLanguage>(initialLanguage);
-  const visitorCount = useGetUniqueIpCount({ query: { refetchInterval: 30_000 } });
-  const trackVisitor = useTrackUniqueVisitor({
-    mutation: {
-      onSuccess: result => queryClient.setQueryData(getGetUniqueIpCountQueryKey(), result),
-    },
-  });
-  const visitorTracked = useRef(false);
+  const telegramStartCount = useGetUniqueIpCount({ query: { refetchInterval: 30_000 } });
   const [range, setRange] = useState<RankRange>(100);
   const [topRankLimit, setTopRankLimit] = useState<TopRankLimit | null>(null);
   const [rankInfoOpen, setRankInfoOpen] = useState(false);
   const [draft, setDraft] = useState<AlertSettings>(blankSettings);
+  const [rankFromInput, setRankFromInput] = useState(String(blankSettings.rankFrom));
+  const [rankToInput, setRankToInput] = useState(String(blankSettings.rankLimit));
   const [savedNotice, setSavedNotice] = useState(false);
   const [bubbleMode, setBubbleMode] = useState(false);
   const [telegramProfileOpen, setTelegramProfileOpen] = useState(false);
@@ -214,6 +220,7 @@ function AppHome() {
   const closeSaveFingerprintRef = useRef<string | null>(null);
   const telegramProfileButtonRef = useRef<HTMLButtonElement | null>(null);
   const telegramProfileCloseRef = useRef<HTMLButtonElement | null>(null);
+  const rankToInputFocusedRef = useRef(false);
   draftRef.current = draft;
   useEffect(() => {
     document.documentElement.lang = language;
@@ -232,8 +239,16 @@ function AppHome() {
       // Keep the current route if URL updates are unavailable.
     }
   }, [language]);
-  const marketRange = topRankLimit === null ? marketQueryRange(range) : 1000;
+  const marketRange = topRankLimit === null ? marketQueryRange(draft.rankLimit) : 1000;
   const market = useGetMarketCoins({ range: marketRange }, { query: { refetchInterval: 30_000 } });
+  const marketPairCount = Math.max(1, market.data?.totalPairs ?? 2000);
+  const displayRankTo = draft.rankLimit === 2000 ? marketPairCount : draft.rankLimit;
+  const parsedRankFrom = parseRankInput(rankFromInput);
+  const parsedRankTo = parseRankInput(rankToInput);
+  const rankRangeInvalid = parsedRankFrom === null
+    || parsedRankTo === null
+    || parsedRankFrom < 1
+    || parsedRankTo < parsedRankFrom;
   const movementRange = marketRange as GetMarketCoinMovementsParams['range'];
   const params15m: GetMarketCoinMovementsParams = { range: movementRange, period: '15m' };
   const params1h: GetMarketCoinMovementsParams = { range: movementRange, period: '1h' };
@@ -272,6 +287,12 @@ function AppHome() {
   const connected = telegram.data?.connected ?? dashboard.data?.telegramConnected ?? false;
 
   useEffect(() => {
+    if (draft.rankLimit === ALL_ASSETS_RANGE && !rankToInputFocusedRef.current) {
+      setRankToInput(String(marketPairCount));
+    }
+  }, [draft.rankLimit, marketPairCount]);
+
+  useEffect(() => {
     if (!telegramProfileOpen) return;
     const previouslyFocused = document.activeElement instanceof HTMLElement
       ? document.activeElement
@@ -298,19 +319,14 @@ function AppHome() {
   }, [telegramProfileOpen]);
 
   useEffect(() => {
-    if (visitorTracked.current) return;
-    visitorTracked.current = true;
-    trackVisitor.mutate();
-  }, [trackVisitor.mutate]);
-
-  useEffect(() => {
     const flushSettingsBeforeClose = () => {
       if (!settingsInitialized.current) return;
       const snapshot = draftRef.current;
       const threshold = snapshot.changeThresholdsByPeriod[snapshot.changePeriod];
       const fingerprint = settingsValues(snapshot);
       if (
-        threshold.fromPct < 0
+        rankRangeInvalid
+        || threshold.fromPct < 0
         || threshold.toPct < 0.1
         || threshold.fromPct > threshold.toPct
         || threshold.toPct > 100
@@ -331,21 +347,20 @@ function AppHome() {
       window.removeEventListener('pagehide', flushSettingsBeforeClose);
       document.removeEventListener('visibilitychange', handleVisibilityChange);
     };
-  }, []);
+  }, [marketPairCount, rankRangeInvalid]);
 
   useEffect(() => {
     if (settings.data) {
-      const normalizedSettings = {
-        ...settings.data,
-        rankLimit: settings.data.rankLimit === 500 ? 1000 : settings.data.rankLimit,
-      };
+      const normalizedSettings = settings.data;
       const hasUnsavedChanges = settingsInitialized.current
         && settingsValues(draftRef.current) !== settingsValues(savedSettingsRef.current);
       savedSettingsRef.current = normalizedSettings;
       if (hasUnsavedChanges) return;
       skipAutoSaveOnce.current = true;
       setDraft(normalizedSettings);
-      setRange(normalizedSettings.rankLimit as RankRange);
+      setRankFromInput(String(normalizedSettings.rankFrom));
+      setRankToInput(String(normalizedSettings.rankLimit === ALL_ASSETS_RANGE ? marketPairCount : normalizedSettings.rankLimit));
+      setRange(rankPresetFor(normalizedSettings.rankFrom, normalizedSettings.rankLimit, 1000));
       setFeedFilter(normalizedSettings.telegramDirection === 'both' ? 'all' : normalizedSettings.telegramDirection);
       setSortPeriod(normalizedSettings.changePeriod);
       if (!settingsInitialized.current) {
@@ -357,7 +372,18 @@ function AppHome() {
 
   const patch = <K extends keyof AlertSettings>(key: K, value: AlertSettings[K]) => {
     setDraft(current => ({ ...current, [key]: value }));
+    if (key === 'rankFrom') setRankFromInput(String(value));
+    if (key === 'rankLimit') {
+      setRankToInput(String(value === ALL_ASSETS_RANGE ? marketPairCount : value));
+    }
     setSavedNotice(false);
+  };
+  const selectRankRange = (value: RankRange) => {
+    const bounds = getRankRangeBounds(value, market.data?.totalPairs ?? 2000);
+    setTopRankLimit(null);
+    setRange(value);
+    patch('rankFrom', bounds.start);
+    patch('rankLimit', value === ALL_ASSETS_RANGE || value === 1000 ? 2000 : bounds.end);
   };
   const selectChangePeriod = (period: TablePeriod) => {
     setDraft(current => {
@@ -424,10 +450,7 @@ function AppHome() {
     setSavedNotice(false);
     updateSettings.mutate({ data: settingsInput({ ...settingsToSave, telegramAlertsEnabled }) }, {
       onSuccess: result => {
-        const normalizedSettings = {
-          ...result,
-          rankLimit: result.rankLimit === 500 ? 1000 : result.rankLimit,
-        };
+        const normalizedSettings = result;
         savedSettingsRef.current = normalizedSettings;
         failedAutoSaveRef.current = null;
         if (options.preserveDraft) {
@@ -435,13 +458,14 @@ function AppHome() {
           if (draftStillMatchesSaved) {
             skipAutoSaveOnce.current = true;
             setDraft(normalizedSettings);
-            setRange(normalizedSettings.rankLimit as RankRange);
+            setRange(rankPresetFor(normalizedSettings.rankFrom, normalizedSettings.rankLimit, 1000));
             setSortPeriod(normalizedSettings.changePeriod);
             setSortMode(normalizedSettings.changeSortMode);
             setFeedFilter(normalizedSettings.telegramDirection === 'both' ? 'all' : normalizedSettings.telegramDirection);
           }
           if (options.autoSave) {
             setAutoSaveState('saved');
+            if (draftStillMatchesSaved) setSavedNotice(true);
             queryClient.setQueryData(getGetAlertSettingsQueryKey(), normalizedSettings);
             void queryClient.invalidateQueries({ queryKey: getGetAlertsDashboardQueryKey() });
             void queryClient.invalidateQueries({ queryKey: getListAlertsQueryKey() });
@@ -449,7 +473,7 @@ function AppHome() {
           return;
         }
         setDraft(normalizedSettings);
-        setRange(normalizedSettings.rankLimit as RankRange);
+        setRange(rankPresetFor(normalizedSettings.rankFrom, normalizedSettings.rankLimit, 1000));
         setFeedFilter(normalizedSettings.telegramDirection === 'both' ? 'all' : normalizedSettings.telegramDirection);
         setSavedNotice(showSavedMessage);
         setAutoSaveState('saved');
@@ -492,12 +516,19 @@ function AppHome() {
     const snapshot = draft;
     const snapshotValues = settingsValues(snapshot);
     const threshold = snapshot.changeThresholdsByPeriod[snapshot.changePeriod];
-    if (threshold.fromPct < 0 || threshold.toPct < 0.1 || threshold.fromPct > threshold.toPct || threshold.toPct > 100) {
+    if (
+      rankRangeInvalid
+      || threshold.fromPct < 0
+      || threshold.toPct < 0.1
+      || threshold.fromPct > threshold.toPct
+      || threshold.toPct > 100
+    ) {
       setAutoSaveState('pending');
       return;
     }
     if (snapshotValues === settingsValues(savedSettingsRef.current)) {
       setAutoSaveState('saved');
+      setSavedNotice(true);
       return;
     }
     if (failedAutoSaveRef.current === snapshotValues) {
@@ -514,7 +545,7 @@ function AppHome() {
       });
     }, 450);
     return () => window.clearTimeout(timer);
-    }, [draft, settings.data, updateSettings.isPending]);
+    }, [draft, marketPairCount, rankRangeInvalid, settings.data, updateSettings.isPending]);
   const save = () => {
     failedAutoSaveRef.current = null;
     setSortPeriod(draft.changePeriod);
@@ -536,13 +567,15 @@ function AppHome() {
     persistSettings(!draft.telegramAlertsEnabled, false);
   };
   const marketCoins = market.data?.coins ?? [];
-  const rangeBounds = getRankRangeBounds(range);
-  const tableRankLabel = topRankLimit === null ? rankRangeLabel(range) : `1–${topRankLimit}`;
+  const signalRankLabel = `${draft.rankFrom}–${displayRankTo}`;
+  const tableRankLabel = topRankLimit === null
+    ? signalRankLabel
+    : `1–${topRankLimit}`;
   const visibleMarketCoins = useMemo(
     () => marketCoins.filter(coin => topRankLimit === null
-      ? coin.rank >= rangeBounds.start && coin.rank <= rangeBounds.end
+      ? coin.rank >= draft.rankFrom && coin.rank <= displayRankTo
       : coin.rank <= topRankLimit),
-    [marketCoins, rangeBounds.end, rangeBounds.start, topRankLimit],
+    [draft.rankFrom, displayRankTo, marketCoins, topRankLimit],
   );
   const changes15mByRank = useMemo(
     () => new Map(movements15m.data?.coins.map(coin => [coin.rank, coin.changePct]) ?? []),
@@ -594,22 +627,16 @@ function AppHome() {
     });
   }, [changesByPeriod, selectedTableThresholds.fromPct, selectedTableThresholds.toPct, sortMode, sortPeriod, visibleMarketCoins]);
   const priceAlerts = useMemo(() => {
-    const recent = (alerts.data ?? []).filter(alert => alert.kind === 'price');
-    const matching = recent.filter(alert => {
-      if (alert.changePeriod !== sortPeriod || alert.changePct == null) return false;
-      const magnitude = Math.abs(alert.changePct);
-      if (magnitude < selectedTableThresholds.fromPct || magnitude > selectedTableThresholds.toPct) return false;
-      return feedFilter === 'all'
+    const recent = (alerts.data ?? []).filter(alert => alert.kind === 'price' && alert.changePct != null);
+    const matching = recent.filter(alert =>
+      alert.changePct != null && (
+        feedFilter === 'all'
         || (feedFilter === 'growth' && alert.changePct > 0)
-        || (feedFilter === 'fall' && alert.changePct < 0);
-    });
-    if (feedFilter !== 'all') {
-      matching.sort((a, b) => feedFilter === 'growth'
-        ? (b.changePct ?? 0) - (a.changePct ?? 0)
-        : (a.changePct ?? 0) - (b.changePct ?? 0));
-    }
+        || (feedFilter === 'fall' && alert.changePct < 0)
+      ),
+    );
     return matching.slice(0, 12);
-  }, [alerts.data, feedFilter, selectedTableThresholds.fromPct, selectedTableThresholds.toPct, sortPeriod]);
+  }, [alerts.data, feedFilter]);
   const dash = dashboard.data;
   const selectedTablePeriod = TABLE_PERIODS.find(period => period.value === sortPeriod) ?? TABLE_PERIODS[0];
   const selectedSettingsThresholds = draft.changeThresholdsByPeriod[draft.changePeriod];
@@ -621,7 +648,7 @@ function AppHome() {
       || threshold.toPct > 100
       || threshold.fromPct > threshold.toPct;
   });
-  const thresholdInvalid = Boolean(invalidThresholdPeriod);
+  const thresholdInvalid = Boolean(invalidThresholdPeriod) || rankRangeInvalid;
   const telegramToggleDisabled = updateSettings.isPending || !settings.data || (!draft.telegramAlertsEnabled && (!connected || thresholdInvalid));
   const nextSortMode = sortMode === 'marketCap' ? 'gainToLoss' : sortMode === 'gainToLoss' ? 'lossToGain' : 'marketCap';
   const sortActionLabel = sortMode === 'marketCap'
@@ -632,19 +659,21 @@ function AppHome() {
   const telegramProfile = telegram.data?.userProfile;
   const telegramDisplayName = telegramProfile
     ? [telegramProfile.firstName, telegramProfile.lastName].filter(Boolean).join(' ')
-    : 'Пользователь Telegram';
+    : 'Гость';
   const telegramHandle = telegramProfile?.username
     ? `@${telegramProfile.username}`
     : telegramProfile
       ? 'аккаунт Telegram'
-      : 'откройте приложение через Telegram';
-  const visitorCountLabel = visitorCount.data?.uniqueIpCount.toLocaleString(language === 'en' ? 'en-US' : 'ru-RU') ?? '—';
+      : 'настройки сохраняются в этом браузере';
+  const telegramStartCountLabel = telegramStartCount.data?.uniqueIpCount.toLocaleString(language === 'en' ? 'en-US' : 'ru-RU') ?? '—';
 
   return <LocalizedTree language={language}><div className="page-shell">
     {bubbleMode && <BubbleMode
       language={language}
       coins={marketCoins}
-      range={range}
+      rankFrom={draft.rankFrom}
+      rankTo={displayRankTo}
+      totalPairs={marketPairCount}
       topRankLimit={topRankLimit}
       marketLoading={market.isLoading}
       period={sortPeriod}
@@ -654,9 +683,7 @@ function AppHome() {
       changeThresholdToPct={selectedTableThresholds.toPct}
       onRangeChange={value => {
         const nextRange = value as RankRange;
-        setTopRankLimit(null);
-        setRange(nextRange);
-        patch('rankLimit', nextRange);
+        selectRankRange(nextRange);
       }}
       onTopRankChange={setTopRankLimit}
       onPeriodChange={selectChangePeriod}
@@ -685,16 +712,18 @@ function AppHome() {
         </div>
         <button
           className="unique-ip-counter"
-          title="Уникальные IP за всё время. Нажмите, чтобы открыть профиль Telegram."
-          aria-label={`Открыть профиль Telegram. Уникальные IP-адреса: ${visitorCountLabel}`}
+          title={language === 'ru' ? 'Пользователи, нажавшие «Старт» после сброса' : 'Users who pressed Start since reset'}
+          aria-label={language === 'ru'
+            ? `Открыть профиль Telegram. Пользователи, нажавшие «Старт»: ${telegramStartCountLabel}`
+            : `Open Telegram profile. Users who pressed Start: ${telegramStartCountLabel}`}
           aria-haspopup="dialog"
           aria-expanded={telegramProfileOpen}
           type="button"
           onClick={() => setTelegramProfileOpen(true)}
-          data-testid="unique-ip-counter"
+          data-testid="telegram-start-counter"
         >
           <UserRound size={17} aria-hidden="true" />
-          <span>{visitorCountLabel}</span>
+          <span>{telegramStartCountLabel}</span>
         </button>
         <button
           ref={telegramProfileButtonRef}
@@ -709,15 +738,6 @@ function AppHome() {
         >
           <TelegramAvatar photoUrl={telegramProfile?.photoUrl ?? null} />
         </button>
-        <div
-          className={`connection-pill ${connected ? 'online' : 'offline'}`}
-          data-testid="status-telegram"
-          role="status"
-          aria-label={connected ? 'Telegram подключён' : 'Telegram не подключён'}
-          title={connected ? 'Telegram подключён' : 'Telegram не подключён'}
-        >
-          <span className="status-dot" />
-        </div>
         <span className={`api-health ${health.isError ? 'health-error' : ''}`} title={health.isError ? 'Сервер недоступен' : 'Статус API'}><span />{health.isLoading ? 'связь…' : health.isError ? 'нет связи' : 'система активна'}</span>
       </div>
     </header>
@@ -838,7 +858,7 @@ function AppHome() {
                 <div className="rank-info-card" id="rank-range-info" role="note" aria-label="Ранговые фильтры">
                   <strong>Ранговые фильтры</strong>
                   <strong>Накопительные ТОПы</strong>
-                  <p>ТОП-100 — ранги 1–100; ТОП-200 — 1–200; ТОП-300 — 1–300; ТОП-400 — 1–400; ТОП-500 — 1–500.</p>
+                  <p>ТОП-100 — ранги 1–100; ТОП-200 — 1–200; ТОП-300 — 1–300; ТОП-400 — 1–400; ТОП-700 — 1–700.</p>
                   <strong>Диапазоны ранга</strong>
                   <p>Все — весь список; 100 — 1–100; 200 — 101–200; 300 — 201–300; 400 — 301–400; 500+ — 401 и выше. В Bubble те же фильтры.</p>
                 </div>
@@ -847,7 +867,63 @@ function AppHome() {
             <div className="top-rank-bar" role="group" aria-label="Накопительный диапазон ранга">
               {TOP_RANK_LIMITS.map(limit => <button key={limit} type="button" className={`top-rank-option${topRankLimit === limit ? ' selected' : ''}`} aria-pressed={topRankLimit === limit} aria-label={`ТОП-${limit}`} onClick={() => setTopRankLimit(current => current === limit ? null : limit)} data-testid={`button-top-rank-${limit}`}>ТОП-{limit}</button>)}
             </div>
-            <div className="range-bar"><div className="range-label">РАНГ АКТИВОВ</div><div className="range-options" role="group" aria-label="Диапазон ранга">{RANK_RANGES.map(value => <button key={value} type="button" className={`range-option ${topRankLimit === null && range === value ? 'selected' : ''}`} onClick={() => { setTopRankLimit(null); setRange(value); patch('rankLimit', value); }} data-testid={`button-range-${value}`}>{rankRangeOptionLabel(value)}</button>)}</div><button className={`change-sort-button${sortMode !== 'marketCap' ? ' active' : ''}`} type="button" aria-pressed={sortMode !== 'marketCap'} aria-label={sortActionLabel} title={sortActionLabel} onClick={() => selectSortMode(nextSortMode)} data-testid="button-sort-changes"><TrendingUp size={14} className={sortMode === 'lossToGain' ? 'sort-icon reverse' : 'sort-icon'} /><span>Изменения</span></button></div>
+            <div className="range-bar"><div className="range-label">РАНГ АКТИВОВ</div><div className="range-options" role="group" aria-label="Диапазон ранга">{RANK_RANGES.map(value => <button key={value} type="button" className={`range-option ${topRankLimit === null && rankPresetMatches(value, draft.rankFrom, draft.rankLimit, marketPairCount) ? 'selected' : ''}`} aria-pressed={topRankLimit === null && rankPresetMatches(value, draft.rankFrom, draft.rankLimit, marketPairCount)} onClick={() => selectRankRange(value)} data-testid={`button-range-${value}`}>{rankRangeOptionLabel(value)}</button>)}</div><button className={`change-sort-button${sortMode !== 'marketCap' ? ' active' : ''}`} type="button" aria-pressed={sortMode !== 'marketCap'} aria-label={sortActionLabel} title={sortActionLabel} onClick={() => selectSortMode(nextSortMode)} data-testid="button-sort-changes"><TrendingUp size={14} className={sortMode === 'lossToGain' ? 'sort-icon reverse' : 'sort-icon'} /><span>Изменения</span></button></div>
+            <div className="rank-range-editor" role="group" aria-label="Диапазон ранга для сигналов">
+              <label className="rank-range-field" htmlFor="price-rank-from">
+                <span>От, ранг</span>
+                <input
+                  id="price-rank-from"
+                  type="text"
+                  inputMode="numeric"
+                  maxLength={4}
+                  pattern="[0-9]*"
+                  value={rankFromInput}
+                  aria-invalid={rankRangeInvalid}
+                  onChange={event => {
+                    const text = event.currentTarget.value;
+                    setRankFromInput(text);
+                    setTopRankLimit(null);
+                    setRange(ALL_ASSETS_RANGE);
+                    setSavedNotice(false);
+                    const value = parseRankInput(text);
+                    if (value === null || value < 1) return;
+                    patch('rankFrom', value);
+                  }}
+                  data-testid="input-price-rank-from"
+                />
+              </label>
+              <label className="rank-range-field" htmlFor="price-rank-to">
+                <span>До, ранг</span>
+                <input
+                  id="price-rank-to"
+                  type="text"
+                  inputMode="numeric"
+                  maxLength={4}
+                  pattern="[0-9]*"
+                  value={rankToInput}
+                  aria-invalid={rankRangeInvalid}
+                  onFocus={() => { rankToInputFocusedRef.current = true; }}
+                  onBlur={() => { rankToInputFocusedRef.current = false; }}
+                  onChange={event => {
+                    const text = event.currentTarget.value;
+                    setRankToInput(text);
+                    setTopRankLimit(null);
+                    setRange(ALL_ASSETS_RANGE);
+                    setSavedNotice(false);
+                    const value = parseRankInput(text);
+                    if (value === null || value < 1) return;
+                    patch('rankLimit', value);
+                  }}
+                  data-testid="input-price-rank-to"
+                />
+              </label>
+              <p className="rank-range-help">
+                {market.data
+                  ? `Текущий диапазон: ранги ${tableRankLabel}; сигналы: ${signalRankLabel}. Доступно ${number(market.data.totalPairs, language)} пар Binance Futures.`
+                  : `Текущий диапазон: ранги ${tableRankLabel}; сигналы: ${signalRankLabel}. Загружаем полный список пар Binance Futures…`}
+              </p>
+              {rankRangeInvalid && <p className="rank-range-error" role="alert">Укажите ранг «От» не выше ранга «До» и в пределах списка.</p>}
+            </div>
             <div className="table-timeframes" role="group" aria-label="Период изменения для сортировки">
               {TABLE_PERIODS.map(period => <button key={period.value} type="button" className={`table-timeframe${sortPeriod === period.value ? ' selected' : ''}`} aria-pressed={sortPeriod === period.value} title={period.value === '1d' ? '24 часа' : period.label} onClick={() => selectChangePeriod(period.value)} data-testid={`button-table-period-${period.value}`}>{period.label}</button>)}
             </div>
@@ -914,7 +990,7 @@ function AppHome() {
                 <label className="threshold-endpoint"><span>До</span><div className="input-shell"><input aria-label="Изменение цены до" type="number" min="0.1" max="100" step="0.1" value={selectedSettingsThresholds.toPct} onChange={event => { const input = event.currentTarget; const normalized = withoutLeadingZeros(input.value); if (normalized !== input.value) input.value = normalized; updatePeriodThreshold(draft.changePeriod, 'toPct', Number(normalized) || 0); }} data-testid="input-price-threshold-to" /><span>%</span></div></label>
               </div><p className="field-help">Порог и переключатель настраиваются отдельно для каждого периода</p>{invalidThresholdPeriod && <p className="save-error" role="alert">Проверьте диапазон процентов за период {invalidThresholdPeriod.label}.</p>}</div>
               <div className="rule-separator" />
-              <ToggleRow title="Движение цены" detail={`${rankRangeLabel(range)} · ${TABLE_PERIODS.find(period => period.value === draft.changePeriod)?.label ?? '1 день'} · ±${number(selectedSettingsThresholds.fromPct, language)}–${number(selectedSettingsThresholds.toPct, language)}%`} checked={selectedSettingsThresholds.enabled} onChange={setCurrentPeriodEnabled} testId="toggle-price-watch" />
+              <ToggleRow title="Движение цены" detail={`Ранг ${signalRankLabel} · ${TABLE_PERIODS.find(period => period.value === draft.changePeriod)?.label ?? '1 день'} · ±${number(selectedSettingsThresholds.fromPct, language)}–${number(selectedSettingsThresholds.toPct, language)}%`} checked={selectedSettingsThresholds.enabled} onChange={setCurrentPeriodEnabled} testId="toggle-price-watch" />
                <button className="save-button" type="button" disabled={updateSettings.isPending || !settings.data || thresholdInvalid} onClick={save} data-testid="button-save-settings">
                  {updateSettings.isPending ? <><span className="button-loader" /> Сохраняем</> : savedNotice ? <><Check size={16} /> Сохранено</> : <>Сохранить правила <ChevronDown size={16} className="save-arrow" /></>}
                </button>
@@ -946,7 +1022,40 @@ function QueryError({ text, retry, language }: { text: string; retry: () => void
 function EmptyState({ title, detail }: { title: string; detail: string }) {
   return <div className="empty-state"><div className="empty-glyph"><Activity size={20} /></div><b>{title}</b><p>{detail}</p></div>;
 }
+function TelegramAccessBlocked() {
+  return <main role="alert" style={{
+    minHeight: "100vh",
+    display: "grid",
+    placeItems: "center",
+    padding: 24,
+    background: "#030a07",
+    color: "#f3fff8",
+    textAlign: "center",
+    fontFamily: "Manrope, sans-serif",
+  }}>
+    <section style={{ maxWidth: 420 }}>
+      <ShieldCheck size={36} color="#3ee59a" aria-hidden="true" />
+      <h1 style={{ margin: "18px 0 8px", fontSize: 24 }}>Доступ закрыт</h1>
+      <p style={{ margin: 0, color: "#a7b6ae", lineHeight: 1.6 }}>
+        Доступ к приложению для этого аккаунта ограничен.
+      </p>
+    </section>
+  </main>;
+}
+
+function AppGate() {
+  const [accessBlocked, setAccessBlocked] = useState(false);
+
+  useEffect(() => {
+    const handleBlocked = () => setAccessBlocked(true);
+    window.addEventListener("telegram-user-blocked", handleBlocked);
+    return () => window.removeEventListener("telegram-user-blocked", handleBlocked);
+  }, []);
+
+  return accessBlocked ? <TelegramAccessBlocked /> : <AppHome />;
+}
+
 function App() {
-  return <QueryClientProvider client={queryClient}><AppHome /></QueryClientProvider>;
+  return <QueryClientProvider client={queryClient}><AppGate /></QueryClientProvider>;
 }
 export default App;

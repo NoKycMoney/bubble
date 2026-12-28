@@ -7,12 +7,20 @@
  */
 import type { AlertSettingsInputChangePeriod } from './alertSettingsInputChangePeriod';
 import type { AlertSettingsInputChangeSortMode } from './alertSettingsInputChangeSortMode';
-import type { AlertSettingsInputRankLimit } from './alertSettingsInputRankLimit';
 import type { AlertSettingsInputTelegramDirection } from './alertSettingsInputTelegramDirection';
 import type { PriceChangeThresholdsByPeriod } from './priceChangeThresholdsByPeriod';
 
 export interface AlertSettingsInput {
-  rankLimit: AlertSettingsInputRankLimit;
+  /**
+     * @minimum 1
+     * @maximum 2000
+     */
+  rankFrom: number;
+  /**
+     * @minimum 1
+     * @maximum 2000
+     */
+  rankLimit: number;
   changePeriod: AlertSettingsInputChangePeriod;
   changeSortMode: AlertSettingsInputChangeSortMode;
   /**

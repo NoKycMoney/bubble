@@ -19,20 +19,14 @@ export interface MarketCoin {
   image: string;
 }
 
-export type MarketSnapshotRange = typeof MarketSnapshotRange[keyof typeof MarketSnapshotRange];
-
-
-export const MarketSnapshotRange = {
-  NUMBER_100: 100,
-  NUMBER_200: 200,
-  NUMBER_300: 300,
-  NUMBER_400: 400,
-  NUMBER_500: 500,
-  NUMBER_1000: 1000,
-} as const;
-
 export interface MarketSnapshot {
-  range: MarketSnapshotRange;
+  /**
+     * @minimum 1
+     * @maximum 2000
+     */
+  range: number;
+  /** @minimum 0 */
+  totalPairs: number;
   updatedAt: string;
   coins: MarketCoin[];
 }
@@ -49,18 +43,6 @@ export interface MarketMovementCoin {
   changePct: number | null;
 }
 
-export type MarketMovementSnapshotRange = typeof MarketMovementSnapshotRange[keyof typeof MarketMovementSnapshotRange];
-
-
-export const MarketMovementSnapshotRange = {
-  NUMBER_100: 100,
-  NUMBER_200: 200,
-  NUMBER_300: 300,
-  NUMBER_400: 400,
-  NUMBER_500: 500,
-  NUMBER_1000: 1000,
-} as const;
-
 export type MarketMovementSnapshotPeriod = typeof MarketMovementSnapshotPeriod[keyof typeof MarketMovementSnapshotPeriod];
 
 
@@ -73,7 +55,11 @@ export const MarketMovementSnapshotPeriod = {
 } as const;
 
 export interface MarketMovementSnapshot {
-  range: MarketMovementSnapshotRange;
+  /**
+     * @minimum 1
+     * @maximum 2000
+     */
+  range: number;
   period: MarketMovementSnapshotPeriod;
   updatedAt: string;
   coins: MarketMovementCoin[];
@@ -196,18 +182,6 @@ export const LiquidationSettingsPeriod = {
   '1w': '1w',
 } as const;
 
-export type LiquidationSettingsRankLimit = typeof LiquidationSettingsRankLimit[keyof typeof LiquidationSettingsRankLimit];
-
-
-export const LiquidationSettingsRankLimit = {
-  NUMBER_10: 10,
-  NUMBER_100: 100,
-  NUMBER_200: 200,
-  NUMBER_400: 400,
-  NUMBER_500: 500,
-  NUMBER_2000: 2000,
-} as const;
-
 export type LiquidationSettingsDeliveryFiltersItem = typeof LiquidationSettingsDeliveryFiltersItem[keyof typeof LiquidationSettingsDeliveryFiltersItem];
 
 
@@ -219,7 +193,16 @@ export const LiquidationSettingsDeliveryFiltersItem = {
 
 export interface LiquidationSettings {
   period: LiquidationSettingsPeriod;
-  rankLimit: LiquidationSettingsRankLimit;
+  /**
+     * @minimum 1
+     * @maximum 2000
+     */
+  rankFrom: number;
+  /**
+     * @minimum 1
+     * @maximum 2000
+     */
+  rankLimit: number;
   manualRangeEnabled: boolean;
   /**
      * @minimum 0
@@ -271,18 +254,6 @@ export const LiquidationSettingsInputPeriod = {
   '1w': '1w',
 } as const;
 
-export type LiquidationSettingsInputRankLimit = typeof LiquidationSettingsInputRankLimit[keyof typeof LiquidationSettingsInputRankLimit];
-
-
-export const LiquidationSettingsInputRankLimit = {
-  NUMBER_10: 10,
-  NUMBER_100: 100,
-  NUMBER_200: 200,
-  NUMBER_400: 400,
-  NUMBER_500: 500,
-  NUMBER_2000: 2000,
-} as const;
-
 export type LiquidationSettingsInputDeliveryFiltersItem = typeof LiquidationSettingsInputDeliveryFiltersItem[keyof typeof LiquidationSettingsInputDeliveryFiltersItem];
 
 
@@ -294,7 +265,16 @@ export const LiquidationSettingsInputDeliveryFiltersItem = {
 
 export interface LiquidationSettingsInput {
   period: LiquidationSettingsInputPeriod;
-  rankLimit: LiquidationSettingsInputRankLimit;
+  /**
+     * @minimum 1
+     * @maximum 2000
+     */
+  rankFrom: number;
+  /**
+     * @minimum 1
+     * @maximum 2000
+     */
+  rankLimit: number;
   manualRangeEnabled: boolean;
   /**
      * @minimum 0
@@ -365,19 +345,6 @@ export interface PriceChangeThresholdsByPeriod {
   '1w': PriceChangeThreshold;
 }
 
-export type AlertSettingsRankLimit = typeof AlertSettingsRankLimit[keyof typeof AlertSettingsRankLimit];
-
-
-export const AlertSettingsRankLimit = {
-  NUMBER_100: 100,
-  NUMBER_200: 200,
-  NUMBER_300: 300,
-  NUMBER_400: 400,
-  NUMBER_500: 500,
-  NUMBER_1000: 1000,
-  NUMBER_2000: 2000,
-} as const;
-
 export type AlertSettingsChangePeriod = typeof AlertSettingsChangePeriod[keyof typeof AlertSettingsChangePeriod];
 
 
@@ -408,7 +375,16 @@ export const AlertSettingsTelegramDirection = {
 } as const;
 
 export interface AlertSettings {
-  rankLimit: AlertSettingsRankLimit;
+  /**
+     * @minimum 1
+     * @maximum 2000
+     */
+  rankFrom: number;
+  /**
+     * @minimum 1
+     * @maximum 2000
+     */
+  rankLimit: number;
   changePeriod: AlertSettingsChangePeriod;
   changeSortMode: AlertSettingsChangeSortMode;
   /**
@@ -428,19 +404,6 @@ export interface AlertSettings {
   telegramDirection: AlertSettingsTelegramDirection;
   updatedAt: string;
 }
-
-export type AlertSettingsInputRankLimit = typeof AlertSettingsInputRankLimit[keyof typeof AlertSettingsInputRankLimit];
-
-
-export const AlertSettingsInputRankLimit = {
-  NUMBER_100: 100,
-  NUMBER_200: 200,
-  NUMBER_300: 300,
-  NUMBER_400: 400,
-  NUMBER_500: 500,
-  NUMBER_1000: 1000,
-  NUMBER_2000: 2000,
-} as const;
 
 export type AlertSettingsInputChangePeriod = typeof AlertSettingsInputChangePeriod[keyof typeof AlertSettingsInputChangePeriod];
 
@@ -472,7 +435,16 @@ export const AlertSettingsInputTelegramDirection = {
 } as const;
 
 export interface AlertSettingsInput {
-  rankLimit: AlertSettingsInputRankLimit;
+  /**
+     * @minimum 1
+     * @maximum 2000
+     */
+  rankFrom: number;
+  /**
+     * @minimum 1
+     * @maximum 2000
+     */
+  rankLimit: number;
   changePeriod: AlertSettingsInputChangePeriod;
   changeSortMode: AlertSettingsInputChangeSortMode;
   /**
@@ -516,37 +488,28 @@ export interface UniqueIpCount {
 }
 
 export type GetMarketCoinsParams = {
-range: GetMarketCoinsRange;
+/**
+ * @minimum 1
+ * @maximum 2000
+ */
+range: number;
 };
 
-export type GetMarketCoinsRange = typeof GetMarketCoinsRange[keyof typeof GetMarketCoinsRange];
-
-
-export const GetMarketCoinsRange = {
-  NUMBER_100: 100,
-  NUMBER_200: 200,
-  NUMBER_300: 300,
-  NUMBER_400: 400,
-  NUMBER_500: 500,
-  NUMBER_1000: 1000,
-} as const;
+export type GetMarketCoinLogoParams = {
+/**
+ * @pattern ^[a-z0-9]+(-[a-z0-9]+)+$
+ */
+coinId: string;
+};
 
 export type GetMarketCoinMovementsParams = {
-range: GetMarketCoinMovementsRange;
+/**
+ * @minimum 1
+ * @maximum 2000
+ */
+range: number;
 period: GetMarketCoinMovementsPeriod;
 };
-
-export type GetMarketCoinMovementsRange = typeof GetMarketCoinMovementsRange[keyof typeof GetMarketCoinMovementsRange];
-
-
-export const GetMarketCoinMovementsRange = {
-  NUMBER_100: 100,
-  NUMBER_200: 200,
-  NUMBER_300: 300,
-  NUMBER_400: 400,
-  NUMBER_500: 500,
-  NUMBER_1000: 1000,
-} as const;
 
 export type GetMarketCoinMovementsPeriod = typeof GetMarketCoinMovementsPeriod[keyof typeof GetMarketCoinMovementsPeriod];
 

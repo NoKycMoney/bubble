@@ -35,7 +35,7 @@ export function resolveLiquidationSizeRanges(
   if (!settings.manualRangeEnabled) return DEFAULT_RANGES;
 
   const safeRange = (fromUsd: number, toUsd: number): LiquidationRange => ({
-    fromUsd: Math.max(MIN_VISIBLE_LIQUIDATION_USD, fromUsd),
+    fromUsd,
     toUsd,
   });
 
@@ -51,7 +51,7 @@ export function isWithinLiquidationRange(
   range: LiquidationRange,
 ): boolean {
   return Number.isFinite(notionalUsd) &&
-    notionalUsd >= Math.max(MIN_VISIBLE_LIQUIDATION_USD, range.fromUsd) &&
+    notionalUsd >= range.fromUsd &&
     notionalUsd <= range.toUsd;
 }
 

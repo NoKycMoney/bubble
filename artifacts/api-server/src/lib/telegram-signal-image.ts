@@ -1,9 +1,14 @@
 import sharp from "sharp";
 import type { MarketHistoryPeriod } from "./market-data";
+import {
+  TELEGRAM_CARD_COLORS,
+  TELEGRAM_CARD_HEIGHT,
+  TELEGRAM_CARD_WIDTH,
+} from "./telegram-card-colors";
 
 export interface TelegramSignalImageInput {
-  name: string;
   symbol: string;
+  futuresSymbol: string;
   rank: number | null;
   priceUsd: number | null;
   changePct: number;
@@ -46,13 +51,16 @@ export async function renderTelegramSignalImage(
   signal: TelegramSignalImageInput,
 ): Promise<Buffer> {
   const rising = signal.changePct >= 0;
-  const accent = rising ? "#42d996" : "#f05d79";
-  const iconFill = rising ? "#168b62" : "#b73555";
-  const pillFill = rising ? "#17352f" : "#3b2633";
+  const colors = TELEGRAM_CARD_COLORS;
+  const accent = rising ? colors.rise : colors.fall;
+  const iconFill = rising ? colors.riseIcon : colors.fallIcon;
+  const pillFill = rising ? colors.risePill : colors.fallPill;
   const period = `за ${periodLabels[signal.changePeriod]}`;
-  const title = signal.name.toUpperCase() === signal.symbol.toUpperCase()
-    ? signal.symbol
-    : `${signal.name} (${signal.symbol})`;
+  const symbol = signal.symbol.trim().toUpperCase();
+  const futuresSymbol = signal.futuresSymbol.trim().toUpperCase();
+  const pairLabel = futuresSymbol && futuresSymbol !== symbol
+    ? `<tspan dx="14" fill="${colors.subtle}" font-size="26" font-weight="600">${escapeXml(futuresSymbol)}</tspan>`
+    : "";
   const rank = signal.rank === null ? "Ранг: —" : `Ранг: #${signal.rank}`;
   const details = `${rank}   ·   ${formatPrice(signal.priceUsd)}   ·   ${period}`;
   const time = formatSignalTime(signal.occurredAt);
@@ -61,26 +69,26 @@ export async function renderTelegramSignalImage(
     ? "M73 155 L111 117 L135 141 L177 99 M153 99 H177 V123"
     : "M73 99 L111 137 L135 113 L177 155 M153 155 H177 V131";
 
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="270" viewBox="0 0 1200 270">
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${TELEGRAM_CARD_WIDTH}" height="${TELEGRAM_CARD_HEIGHT}" viewBox="0 0 ${TELEGRAM_CARD_WIDTH} ${TELEGRAM_CARD_HEIGHT}">
     <defs>
       <linearGradient id="card" x1="0" y1="0" x2="1" y2="1">
-        <stop offset="0" stop-color="#151b2b"/>
-        <stop offset="1" stop-color="#101524"/>
+        <stop offset="0" stop-color="${colors.cardStart}"/>
+        <stop offset="1" stop-color="${colors.cardEnd}"/>
       </linearGradient>
       <clipPath id="titleClip"><rect x="226" y="91" width="615" height="58"/></clipPath>
       <clipPath id="detailsClip"><rect x="226" y="164" width="765" height="42"/></clipPath>
     </defs>
-    <rect width="1200" height="270" fill="#101524"/>
-    <rect x="8" y="8" width="1184" height="254" rx="38" fill="url(#card)" stroke="#101524" stroke-width="2"/>
+    <rect width="1200" height="270" fill="${colors.canvas}"/>
+    <rect x="8" y="8" width="1184" height="254" rx="38" fill="url(#card)" stroke="${colors.cardBorder}" stroke-width="2"/>
     <rect x="8" y="50" width="13" height="170" rx="7" fill="${accent}"/>
     <circle cx="120" cy="135" r="77" fill="${iconFill}"/>
-    <path d="${arrowPath}" fill="none" stroke="#f7f8ff" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
-    <text x="226" y="70" fill="#aab5ce" font-family="Arial, Helvetica, sans-serif" font-size="28">Движение цены</text>
-    <text x="226" y="137" clip-path="url(#titleClip)" fill="#f4f6fc" font-family="Arial, Helvetica, sans-serif" font-size="39" font-weight="600">${escapeXml(title)}</text>
-    <text x="226" y="194" clip-path="url(#detailsClip)" fill="#a6b1c9" font-family="Arial, Helvetica, sans-serif" font-size="25">${escapeXml(details)}</text>
+    <path d="${arrowPath}" fill="none" stroke="${colors.text}" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="226" y="70" fill="${colors.label}" font-family="Arial, Helvetica, sans-serif" font-size="28">Движение цены</text>
+    <text x="226" y="137" clip-path="url(#titleClip)" fill="${colors.text}" font-family="Arial, Helvetica, sans-serif" font-size="39" font-weight="700">${escapeXml(symbol)}${pairLabel}</text>
+    <text x="226" y="194" clip-path="url(#detailsClip)" fill="${colors.muted}" font-family="Arial, Helvetica, sans-serif" font-size="25">${escapeXml(details)}</text>
     <rect x="867" y="95" width="276" height="68" rx="34" fill="${pillFill}" stroke="${accent}" stroke-opacity=".2" stroke-width="2"/>
     <text x="1005" y="140" text-anchor="middle" fill="${accent}" font-family="Arial, Helvetica, sans-serif" font-size="36" font-weight="700">${escapeXml(changeText)}</text>
-    <text x="1143" y="217" text-anchor="end" fill="#9ba8c0" font-family="Arial, Helvetica, sans-serif" font-size="24">${escapeXml(time)}</text>
+    <text x="1143" y="217" text-anchor="end" fill="${colors.subtle}" font-family="Arial, Helvetica, sans-serif" font-size="24">${escapeXml(time)}</text>
   </svg>`;
 
   return sharp(Buffer.from(svg)).png().toBuffer();

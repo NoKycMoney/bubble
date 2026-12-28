@@ -20,12 +20,23 @@ export const HealthCheckResponse = zod.object({
 /**
  * @summary Get ranked cryptocurrency prices
  */
+export const getMarketCoinsQueryRangeMax = 2000;
+
+
+
 export const GetMarketCoinsQueryParams = zod.object({
-  "range": zod.union([zod.literal(100),zod.literal(200),zod.literal(300),zod.literal(400),zod.literal(500),zod.literal(1000)])
+  "range": zod.coerce.number().int().min(1).max(getMarketCoinsQueryRangeMax)
 })
 
+export const getMarketCoinsResponseRangeMax = 2000;
+
+export const getMarketCoinsResponseTotalPairsMin = 0;
+
+
+
 export const GetMarketCoinsResponse = zod.object({
-  "range": zod.union([zod.literal(100),zod.literal(200),zod.literal(300),zod.literal(400),zod.literal(500),zod.literal(1000)]),
+  "range": zod.number().int().min(1).max(getMarketCoinsResponseRangeMax),
+  "totalPairs": zod.number().int().min(getMarketCoinsResponseTotalPairsMin),
   "updatedAt": zod.coerce.date(),
   "coins": zod.array(zod.object({
   "symbol": zod.string(),
@@ -40,15 +51,36 @@ export const GetMarketCoinsResponse = zod.object({
 
 
 /**
+ * @summary Get a coin logo from the app's own domain
+ */
+export const getMarketCoinLogoQueryCoinIdRegExp = new RegExp('^[a-z0-9]+(-[a-z0-9]+)+$');
+
+
+export const GetMarketCoinLogoQueryParams = zod.object({
+  "coinId": zod.coerce.string().regex(getMarketCoinLogoQueryCoinIdRegExp)
+})
+
+export const GetMarketCoinLogoResponse = zod.unknown()
+
+
+/**
  * @summary Get ranked coin changes for a selected time period
  */
+export const getMarketCoinMovementsQueryRangeMax = 2000;
+
+
+
 export const GetMarketCoinMovementsQueryParams = zod.object({
-  "range": zod.union([zod.literal(100),zod.literal(200),zod.literal(300),zod.literal(400),zod.literal(500),zod.literal(1000)]),
+  "range": zod.coerce.number().int().min(1).max(getMarketCoinMovementsQueryRangeMax),
   "period": zod.enum(['15m', '1h', '4h', '1d', '1w'])
 })
 
+export const getMarketCoinMovementsResponseRangeMax = 2000;
+
+
+
 export const GetMarketCoinMovementsResponse = zod.object({
-  "range": zod.union([zod.literal(100),zod.literal(200),zod.literal(300),zod.literal(400),zod.literal(500),zod.literal(1000)]),
+  "range": zod.number().int().min(1).max(getMarketCoinMovementsResponseRangeMax),
   "period": zod.enum(['15m', '1h', '4h', '1d', '1w']),
   "updatedAt": zod.coerce.date(),
   "coins": zod.array(zod.object({
@@ -165,6 +197,10 @@ export const ListLiquidationsResponse = zod.object({
 /**
  * @summary Get liquidation monitoring preferences
  */
+export const getLiquidationSettingsResponseRankFromMax = 2000;
+
+export const getLiquidationSettingsResponseRankLimitMax = 2000;
+
 export const getLiquidationSettingsResponseAllRangeFromUsdMin = 0;
 export const getLiquidationSettingsResponseAllRangeFromUsdMax = 1000000000000;
 
@@ -189,7 +225,8 @@ export const getLiquidationSettingsResponseDeliveryFiltersMax = 3;
 
 export const GetLiquidationSettingsResponse = zod.object({
   "period": zod.enum(['15m', '1h', '4h', '1d', '1w']),
-  "rankLimit": zod.union([zod.literal(10),zod.literal(100),zod.literal(200),zod.literal(400),zod.literal(500),zod.literal(2000)]),
+  "rankFrom": zod.number().int().min(1).max(getLiquidationSettingsResponseRankFromMax),
+  "rankLimit": zod.number().int().min(1).max(getLiquidationSettingsResponseRankLimitMax),
   "manualRangeEnabled": zod.boolean(),
   "allRangeFromUsd": zod.number().min(getLiquidationSettingsResponseAllRangeFromUsdMin).max(getLiquidationSettingsResponseAllRangeFromUsdMax),
   "allRangeToUsd": zod.number().min(getLiquidationSettingsResponseAllRangeToUsdMin).max(getLiquidationSettingsResponseAllRangeToUsdMax),
@@ -206,6 +243,10 @@ export const GetLiquidationSettingsResponse = zod.object({
 /**
  * @summary Update liquidation monitoring preferences
  */
+export const updateLiquidationSettingsBodyRankFromMax = 2000;
+
+export const updateLiquidationSettingsBodyRankLimitMax = 2000;
+
 export const updateLiquidationSettingsBodyAllRangeFromUsdMin = 0;
 export const updateLiquidationSettingsBodyAllRangeFromUsdMax = 1000000000000;
 
@@ -230,7 +271,8 @@ export const updateLiquidationSettingsBodyDeliveryFiltersMax = 3;
 
 export const UpdateLiquidationSettingsBody = zod.object({
   "period": zod.enum(['15m', '1h', '4h', '1d', '1w']),
-  "rankLimit": zod.union([zod.literal(10),zod.literal(100),zod.literal(200),zod.literal(400),zod.literal(500),zod.literal(2000)]),
+  "rankFrom": zod.number().int().min(1).max(updateLiquidationSettingsBodyRankFromMax),
+  "rankLimit": zod.number().int().min(1).max(updateLiquidationSettingsBodyRankLimitMax),
   "manualRangeEnabled": zod.boolean(),
   "allRangeFromUsd": zod.number().min(updateLiquidationSettingsBodyAllRangeFromUsdMin).max(updateLiquidationSettingsBodyAllRangeFromUsdMax),
   "allRangeToUsd": zod.number().min(updateLiquidationSettingsBodyAllRangeToUsdMin).max(updateLiquidationSettingsBodyAllRangeToUsdMax),
@@ -241,6 +283,10 @@ export const UpdateLiquidationSettingsBody = zod.object({
   "watchLiquidations": zod.boolean(),
   "deliveryFilters": zod.array(zod.enum(['all', 'large', 'small'])).min(1).max(updateLiquidationSettingsBodyDeliveryFiltersMax)
 })
+
+export const updateLiquidationSettingsResponseRankFromMax = 2000;
+
+export const updateLiquidationSettingsResponseRankLimitMax = 2000;
 
 export const updateLiquidationSettingsResponseAllRangeFromUsdMin = 0;
 export const updateLiquidationSettingsResponseAllRangeFromUsdMax = 1000000000000;
@@ -266,7 +312,8 @@ export const updateLiquidationSettingsResponseDeliveryFiltersMax = 3;
 
 export const UpdateLiquidationSettingsResponse = zod.object({
   "period": zod.enum(['15m', '1h', '4h', '1d', '1w']),
-  "rankLimit": zod.union([zod.literal(10),zod.literal(100),zod.literal(200),zod.literal(400),zod.literal(500),zod.literal(2000)]),
+  "rankFrom": zod.number().int().min(1).max(updateLiquidationSettingsResponseRankFromMax),
+  "rankLimit": zod.number().int().min(1).max(updateLiquidationSettingsResponseRankLimitMax),
   "manualRangeEnabled": zod.boolean(),
   "allRangeFromUsd": zod.number().min(updateLiquidationSettingsResponseAllRangeFromUsdMin).max(updateLiquidationSettingsResponseAllRangeFromUsdMax),
   "allRangeToUsd": zod.number().min(updateLiquidationSettingsResponseAllRangeToUsdMin).max(updateLiquidationSettingsResponseAllRangeToUsdMax),
@@ -283,6 +330,10 @@ export const UpdateLiquidationSettingsResponse = zod.object({
 /**
  * @summary Get alert preferences
  */
+export const getAlertSettingsResponseRankFromMax = 2000;
+
+export const getAlertSettingsResponseRankLimitMax = 2000;
+
 export const getAlertSettingsResponseChangeThresholdFromPctMin = 0;
 export const getAlertSettingsResponseChangeThresholdFromPctMax = 100;
 
@@ -322,7 +373,8 @@ export const getAlertSettingsResponseChangeThresholdsByPeriod1wToPctMax = 100;
 
 
 export const GetAlertSettingsResponse = zod.object({
-  "rankLimit": zod.union([zod.literal(100),zod.literal(200),zod.literal(300),zod.literal(400),zod.literal(500),zod.literal(1000),zod.literal(2000)]),
+  "rankFrom": zod.number().int().min(1).max(getAlertSettingsResponseRankFromMax),
+  "rankLimit": zod.number().int().min(1).max(getAlertSettingsResponseRankLimitMax),
   "changePeriod": zod.enum(['15m', '1h', '4h', '1d', '1w']),
   "changeSortMode": zod.enum(['marketCap', 'gainToLoss', 'lossToGain']),
   "changeThresholdFromPct": zod.number().min(getAlertSettingsResponseChangeThresholdFromPctMin).max(getAlertSettingsResponseChangeThresholdFromPctMax),
@@ -365,6 +417,10 @@ export const GetAlertSettingsResponse = zod.object({
 /**
  * @summary Update alert preferences
  */
+export const updateAlertSettingsBodyRankFromMax = 2000;
+
+export const updateAlertSettingsBodyRankLimitMax = 2000;
+
 export const updateAlertSettingsBodyChangeThresholdFromPctMin = 0;
 export const updateAlertSettingsBodyChangeThresholdFromPctMax = 100;
 
@@ -404,7 +460,8 @@ export const updateAlertSettingsBodyChangeThresholdsByPeriod1wToPctMax = 100;
 
 
 export const UpdateAlertSettingsBody = zod.object({
-  "rankLimit": zod.union([zod.literal(100),zod.literal(200),zod.literal(300),zod.literal(400),zod.literal(500),zod.literal(1000),zod.literal(2000)]),
+  "rankFrom": zod.number().int().min(1).max(updateAlertSettingsBodyRankFromMax),
+  "rankLimit": zod.number().int().min(1).max(updateAlertSettingsBodyRankLimitMax),
   "changePeriod": zod.enum(['15m', '1h', '4h', '1d', '1w']),
   "changeSortMode": zod.enum(['marketCap', 'gainToLoss', 'lossToGain']),
   "changeThresholdFromPct": zod.number().min(updateAlertSettingsBodyChangeThresholdFromPctMin).max(updateAlertSettingsBodyChangeThresholdFromPctMax),
@@ -441,6 +498,10 @@ export const UpdateAlertSettingsBody = zod.object({
   "telegramAlertsEnabled": zod.boolean(),
   "telegramDirection": zod.enum(['both', 'growth', 'fall'])
 })
+
+export const updateAlertSettingsResponseRankFromMax = 2000;
+
+export const updateAlertSettingsResponseRankLimitMax = 2000;
 
 export const updateAlertSettingsResponseChangeThresholdFromPctMin = 0;
 export const updateAlertSettingsResponseChangeThresholdFromPctMax = 100;
@@ -481,7 +542,8 @@ export const updateAlertSettingsResponseChangeThresholdsByPeriod1wToPctMax = 100
 
 
 export const UpdateAlertSettingsResponse = zod.object({
-  "rankLimit": zod.union([zod.literal(100),zod.literal(200),zod.literal(300),zod.literal(400),zod.literal(500),zod.literal(1000),zod.literal(2000)]),
+  "rankFrom": zod.number().int().min(1).max(updateAlertSettingsResponseRankFromMax),
+  "rankLimit": zod.number().int().min(1).max(updateAlertSettingsResponseRankLimitMax),
   "changePeriod": zod.enum(['15m', '1h', '4h', '1d', '1w']),
   "changeSortMode": zod.enum(['marketCap', 'gainToLoss', 'lossToGain']),
   "changeThresholdFromPct": zod.number().min(updateAlertSettingsResponseChangeThresholdFromPctMin).max(updateAlertSettingsResponseChangeThresholdFromPctMax),

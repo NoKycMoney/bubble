@@ -18,6 +18,7 @@ export type LiquidationDeliveryFilter = "all" | "large" | "small";
 export const liquidationSettingsTable = pgTable("crypto_liquidation_settings", {
   telegramUserId: text("telegram_user_id").primaryKey(),
   period: text("period").notNull().default("1d"),
+  rankFrom: integer("rank_from").notNull().default(1),
   rankLimit: integer("rank_limit").notNull().default(100),
   minLargeUsd: real("min_large_usd").notNull().default(1_000_000),
   autoThresholdEnabled: boolean("auto_threshold_enabled").notNull().default(true),

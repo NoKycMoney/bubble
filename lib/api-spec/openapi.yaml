@@ -43,7 +43,8 @@ paths:
           required: true
           schema:
             type: integer
-            enum: [100, 200, 300, 400, 500, 1000]
+            minimum: 1
+            maximum: 2000
       responses:
         "200":
           description: Ranked market data
@@ -51,6 +52,30 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/MarketSnapshot"
+  /market/coin-logo:
+    get:
+      operationId: getMarketCoinLogo
+      tags: [market]
+      summary: Get a coin logo from the app's own domain
+      parameters:
+        - in: query
+          name: coinId
+          required: true
+          schema:
+            type: string
+            pattern: "^[a-z0-9]+(-[a-z0-9]+)+$"
+      responses:
+        "200":
+          description: Coin logo image
+          content:
+            image/png:
+              schema:
+                type: string
+                format: binary
+        "400":
+          description: Invalid coin identifier
+        "404":
+          description: Coin logo not found
   /market/coins/movements:
     get:
       operationId: getMarketCoinMovements
@@ -62,7 +87,8 @@ paths:
           required: true
           schema:
             type: integer
-            enum: [100, 200, 300, 400, 500, 1000]
+            minimum: 1
+            maximum: 2000
         - in: query
           name: period
           required: true
@@ -276,9 +302,10 @@ components:
         image: { type: string }
     MarketSnapshot:
       type: object
-      required: [range, updatedAt, coins]
+      required: [range, totalPairs, updatedAt, coins]
       properties:
-        range: { type: integer, enum: [100, 200, 300, 400, 500, 1000] }
+        range: { type: integer, minimum: 1, maximum: 2000 }
+        totalPairs: { type: integer, minimum: 0 }
         updatedAt: { type: string, format: date-time }
         coins:
           type: array
@@ -299,7 +326,7 @@ components:
       type: object
       required: [range, period, updatedAt, coins]
       properties:
-        range: { type: integer, enum: [100, 200, 300, 400, 500, 1000] }
+        range: { type: integer, minimum: 1, maximum: 2000 }
         period: { type: string, enum: [15m, 1h, 4h, 1d, 1w] }
         updatedAt: { type: string, format: date-time }
         coins:
@@ -365,10 +392,11 @@ components:
         streamConnected: { type: boolean }
     LiquidationSettings:
       type: object
-      required: [period, rankLimit, manualRangeEnabled, allRangeFromUsd, allRangeToUsd, largeRangeFromUsd, largeRangeToUsd, smallRangeFromUsd, smallRangeToUsd, watchLiquidations, deliveryFilters, updatedAt]
+      required: [period, rankFrom, rankLimit, manualRangeEnabled, allRangeFromUsd, allRangeToUsd, largeRangeFromUsd, largeRangeToUsd, smallRangeFromUsd, smallRangeToUsd, watchLiquidations, deliveryFilters, updatedAt]
       properties:
         period: { type: string, enum: ["15m", "1h", "4h", "1d", "1w"] }
-        rankLimit: { type: integer, enum: [10, 100, 200, 400, 500, 2000] }
+        rankFrom: { type: integer, minimum: 1, maximum: 2000 }
+        rankLimit: { type: integer, minimum: 1, maximum: 2000 }
         manualRangeEnabled: { type: boolean }
         allRangeFromUsd: { type: number, minimum: 0, maximum: 1000000000000 }
         allRangeToUsd: { type: number, minimum: 0, maximum: 1000000000000 }
@@ -385,10 +413,11 @@ components:
         updatedAt: { type: string, format: date-time }
     LiquidationSettingsInput:
       type: object
-      required: [period, rankLimit, manualRangeEnabled, allRangeFromUsd, allRangeToUsd, largeRangeFromUsd, largeRangeToUsd, smallRangeFromUsd, smallRangeToUsd, watchLiquidations, deliveryFilters]
+      required: [period, rankFrom, rankLimit, manualRangeEnabled, allRangeFromUsd, allRangeToUsd, largeRangeFromUsd, largeRangeToUsd, smallRangeFromUsd, smallRangeToUsd, watchLiquidations, deliveryFilters]
       properties:
         period: { type: string, enum: ["15m", "1h", "4h", "1d", "1w"] }
-        rankLimit: { type: integer, enum: [10, 100, 200, 400, 500, 2000] }
+        rankFrom: { type: integer, minimum: 1, maximum: 2000 }
+        rankLimit: { type: integer, minimum: 1, maximum: 2000 }
         manualRangeEnabled: { type: boolean }
         allRangeFromUsd: { type: number, minimum: 0, maximum: 1000000000000 }
         allRangeToUsd: { type: number, minimum: 0, maximum: 1000000000000 }
@@ -430,9 +459,10 @@ components:
         "1w": { $ref: "#/components/schemas/PriceChangeThreshold" }
     AlertSettings:
       type: object
-      required: [rankLimit, changePeriod, changeSortMode, changeThresholdFromPct, changeThresholdToPct, changeThresholdsByPeriod, watchPrice, savePriceHistory, telegramAlertsEnabled, telegramDirection, updatedAt]
+      required: [rankFrom, rankLimit, changePeriod, changeSortMode, changeThresholdFromPct, changeThresholdToPct, changeThresholdsByPeriod, watchPrice, savePriceHistory, telegramAlertsEnabled, telegramDirection, updatedAt]
       properties:
-        rankLimit: { type: integer, enum: [100, 200, 300, 400, 500, 1000, 2000] }
+        rankFrom: { type: integer, minimum: 1, maximum: 2000 }
+        rankLimit: { type: integer, minimum: 1, maximum: 2000 }
         changePeriod: { type: string, enum: ["15m", "1h", "4h", "1d", "1w"] }
         changeSortMode: { type: string, enum: ["marketCap", "gainToLoss", "lossToGain"] }
         changeThresholdFromPct: { type: number, minimum: 0, maximum: 100 }
@@ -445,9 +475,10 @@ components:
         updatedAt: { type: string, format: date-time }
     AlertSettingsInput:
       type: object
-      required: [rankLimit, changePeriod, changeSortMode, changeThresholdFromPct, changeThresholdToPct, watchPrice, savePriceHistory, telegramAlertsEnabled, telegramDirection]
+      required: [rankFrom, rankLimit, changePeriod, changeSortMode, changeThresholdFromPct, changeThresholdToPct, watchPrice, savePriceHistory, telegramAlertsEnabled, telegramDirection]
       properties:
-        rankLimit: { type: integer, enum: [100, 200, 300, 400, 500, 1000, 2000] }
+        rankFrom: { type: integer, minimum: 1, maximum: 2000 }
+        rankLimit: { type: integer, minimum: 1, maximum: 2000 }
         changePeriod: { type: string, enum: ["15m", "1h", "4h", "1d", "1w"] }
         changeSortMode: { type: string, enum: ["marketCap", "gainToLoss", "lossToGain"] }
         changeThresholdFromPct: { type: number, minimum: 0, maximum: 100 }

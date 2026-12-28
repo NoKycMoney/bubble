@@ -4,7 +4,7 @@ Telegram Mini App for tracking ranked cryptocurrency price movements and large l
 
 ## Brand
 
-- Telegram bot handle: `@cryptobubbl_bot`.
+- Telegram bot handle: `@binance_bubble_bot`.
 - Use the user-provided Crypto Bubbl logo and its black, emerald-glow visual identity throughout the Mini App.
 
 ## Run & Operate
@@ -14,7 +14,7 @@ Telegram Mini App for tracking ranked cryptocurrency price movements and large l
 - `pnpm run build` — typecheck + build all packages
 - `pnpm --filter @workspace/api-spec run codegen` — regenerate API hooks and Zod schemas from the OpenAPI spec
 - `pnpm --filter @workspace/db run push` — push DB schema changes (dev only)
-- Required env: `DATABASE_URL` — Postgres connection string
+- Database: Replit-managed Postgres uses `DATABASE_URL`; for an external Postgres connection, set the `EXTERNAL_DATABASE_URL` secret (takes precedence).
 
 ## Stack
 
@@ -53,7 +53,7 @@ Telegram Mini App for tracking ranked cryptocurrency price movements and large l
 
 - Keep the interface in Russian and optimized for Telegram on mobile.
 - Use the supplied dark crypto-market bubble view as a visual reference.
-- Use the supplied Crypto Bubbl logo and black/emerald palette; show `@cryptobubbl_bot` in brand and connection areas.
+- Use the supplied Crypto Bubbl logo and black/emerald palette; show `@binance_bubble_bot` in brand and connection areas.
 
 ## Gotchas
 

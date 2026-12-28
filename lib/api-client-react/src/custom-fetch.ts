@@ -17,6 +17,30 @@ const DEFAULT_JSON_ACCEPT = "application/json, application/problem+json";
 
 let _baseUrl: string | null = null;
 let _authTokenGetter: AuthTokenGetter | null = null;
+let _guestSessionReady = false;
+let _guestSessionPending: Promise<void> | null = null;
+
+function ensureGuestSession(): Promise<void> {
+  if (_guestSessionReady) return Promise.resolve();
+  if (_guestSessionPending) return _guestSessionPending;
+
+  const pending = fetch(applyBaseUrl("/api/session"), {
+    method: "GET",
+    credentials: "same-origin",
+    headers: { accept: "application/json" },
+  })
+    .then((response) => {
+      if (!response.ok) {
+        throw new Error(`Guest session initialization failed with HTTP ${response.status}`);
+      }
+      _guestSessionReady = true;
+    })
+    .finally(() => {
+      if (_guestSessionPending === pending) _guestSessionPending = null;
+    });
+  _guestSessionPending = pending;
+  return pending;
+}
 
 /**
  * Set a base URL that is prepended to every relative request URL
@@ -322,6 +346,15 @@ async function parseSuccessBody(
   }
 }
 
+function isBlockedTelegramUserError(errorData: unknown): boolean {
+  return (
+    typeof errorData === "object" &&
+    errorData !== null &&
+    "code" in errorData &&
+    errorData.code === "TELEGRAM_USER_BLOCKED"
+  );
+}
+
 export async function customFetch<T = unknown>(
   input: RequestInfo | URL,
   options: CustomFetchOptions = {},
@@ -349,21 +382,35 @@ export async function customFetch<T = unknown>(
     headers.set("accept", DEFAULT_JSON_ACCEPT);
   }
 
-  // Attach bearer token when an auth getter is configured and no
-  // Authorization header has been explicitly provided.
+  // Telegram Mini Apps use verified initData; browser guests initialize a
+  // persistent signed cookie before parallel API requests begin.
   if (_authTokenGetter && !headers.has("authorization")) {
     const token = await _authTokenGetter();
     if (token) {
       headers.set("authorization", `Bearer ${token}`);
+    } else {
+      await ensureGuestSession();
     }
   }
 
   const requestInfo = { method, url: resolveUrl(input) };
 
-  const response = await fetch(input, { ...init, method, headers });
+  const response = await fetch(input, {
+    credentials: "same-origin",
+    ...init,
+    method,
+    headers,
+  });
 
   if (!response.ok) {
     const errorData = await parseErrorBody(response, method);
+    if (
+      response.status === 403 &&
+      isBlockedTelegramUserError(errorData) &&
+      typeof window !== "undefined"
+    ) {
+      window.dispatchEvent(new Event("telegram-user-blocked"));
+    }
     throw new ApiError(response, errorData, requestInfo);
   }
 

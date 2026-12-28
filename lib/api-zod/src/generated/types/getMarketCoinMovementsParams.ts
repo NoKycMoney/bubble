@@ -6,9 +6,12 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { GetMarketCoinMovementsPeriod } from './getMarketCoinMovementsPeriod';
-import type { GetMarketCoinMovementsRange } from './getMarketCoinMovementsRange';
 
 export type GetMarketCoinMovementsParams = {
-range: GetMarketCoinMovementsRange;
+/**
+ * @minimum 1
+ * @maximum 2000
+ */
+range: number;
 period: GetMarketCoinMovementsPeriod;
 };

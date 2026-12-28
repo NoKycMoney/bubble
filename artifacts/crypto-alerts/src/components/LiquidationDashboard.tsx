@@ -14,14 +14,17 @@ import type {
   LiquidationSettings,
 } from "@workspace/api-client-react";
 import { LocalizedTree, type AppLanguage } from "@/lib/i18n";
+import { ALL_ASSETS_RANGE, parseRankInput } from "@/lib/rank-range";
 import {
   getGetLiquidationSettingsQueryKey,
   getListLiquidationsQueryKey,
+  updateLiquidationSettings,
+  useGetMarketCoins,
   useGetLiquidationSettings,
   useListLiquidations,
   useUpdateLiquidationSettings,
 } from "@workspace/api-client-react";
-const LIQUIDATION_TOPS = [10, 100, 200, 400, 500] as const;
+const LIQUIDATION_TOPS = [10, 100, 200, 400, 700] as const;
 
 const PERIODS: { value: LiquidationSettings["period"]; label: string }[] = [
   { value: "15m", label: "15 мин" },
@@ -34,6 +37,7 @@ const PERIODS: { value: LiquidationSettings["period"]; label: string }[] = [
 type SettingsDraft = Pick<
   LiquidationSettings,
   | "period"
+  | "rankFrom"
   | "rankLimit"
   | "manualRangeEnabled"
   | "allRangeFromUsd"
@@ -49,6 +53,7 @@ type EventFilter = "all" | "large" | "small";
 type ThresholdTab = EventFilter;
 type RangeFromKey = "allRangeFromUsd" | "largeRangeFromUsd" | "smallRangeFromUsd";
 type RangeToKey = "allRangeToUsd" | "largeRangeToUsd" | "smallRangeToUsd";
+type RangeInputKey = RangeFromKey | RangeToKey;
 type SaveState = "saved" | "pending" | "saving" | "error";
 
 const THRESHOLD_TABS: {
@@ -64,6 +69,7 @@ const THRESHOLD_TABS: {
 
 const DEFAULT_SETTINGS: SettingsDraft = {
   period: "1d",
+  rankFrom: 1,
   rankLimit: 100,
   manualRangeEnabled: false,
   allRangeFromUsd: 2_000,
@@ -83,6 +89,7 @@ function withoutLeadingZeros(value: string) {
 function settingsDraft(settings: LiquidationSettings): SettingsDraft {
   return {
     period: settings.period,
+    rankFrom: settings.rankFrom,
     rankLimit: settings.rankLimit,
     manualRangeEnabled: settings.manualRangeEnabled,
     allRangeFromUsd: settings.allRangeFromUsd,
@@ -94,6 +101,23 @@ function settingsDraft(settings: LiquidationSettings): SettingsDraft {
     watchLiquidations: settings.watchLiquidations,
     deliveryFilters: settings.deliveryFilters,
   };
+}
+
+function rangeInputValues(settings: SettingsDraft): Record<RangeInputKey, string> {
+  return {
+    allRangeFromUsd: String(settings.allRangeFromUsd),
+    allRangeToUsd: String(settings.allRangeToUsd),
+    largeRangeFromUsd: String(settings.largeRangeFromUsd),
+    largeRangeToUsd: String(settings.largeRangeToUsd),
+    smallRangeFromUsd: String(settings.smallRangeFromUsd),
+    smallRangeToUsd: String(settings.smallRangeToUsd),
+  };
+}
+
+function parseRangeAmount(value: string): number | null {
+  if (value.trim() === "") return null;
+  const amount = Number(value);
+  return Number.isFinite(amount) ? amount : null;
 }
 
 function settingsFingerprint(settings: SettingsDraft): string {
@@ -167,6 +191,11 @@ function LiquidationRow({ event, language }: { event: LiquidationEvent; language
 
 export default function LiquidationDashboard({ language }: { language: AppLanguage }) {
   const queryClient = useQueryClient();
+  const marketQuery = useGetMarketCoins(
+    { range: 1000 },
+    { query: { staleTime: 60_000, refetchInterval: 60_000 } },
+  );
+  const marketPairCount = Math.max(1, marketQuery.data?.totalPairs ?? 2000);
   const settingsQuery = useGetLiquidationSettings();
   const eventsQuery = useListLiquidations({
     query: {
@@ -176,31 +205,80 @@ export default function LiquidationDashboard({ language }: { language: AppLangua
   });
   const { mutate: saveSettings } = useUpdateLiquidationSettings();
   const [draft, setDraft] = useState<SettingsDraft>(DEFAULT_SETTINGS);
+  const [rangeInputs, setRangeInputs] = useState<Record<RangeInputKey, string>>(() => rangeInputValues(DEFAULT_SETTINGS));
+  const [rankFromInput, setRankFromInput] = useState(String(DEFAULT_SETTINGS.rankFrom));
+  const [rankToInput, setRankToInput] = useState(String(DEFAULT_SETTINGS.rankLimit));
   const [settingsLoaded, setSettingsLoaded] = useState(false);
   const [eventFilter, setEventFilter] = useState<EventFilter>("all");
   const [thresholdTab, setThresholdTab] = useState<ThresholdTab>("all");
   const [saveState, setSaveState] = useState<SaveState>("saved");
+  const [savedNotice, setSavedNotice] = useState(false);
   const savedFingerprint = useRef<string | null>(null);
   const saveTimer = useRef<number | null>(null);
+  const closeSaveFingerprint = useRef<string | null>(null);
+  const rankToInputFocusedRef = useRef(false);
+  const draftRef = useRef(draft);
   const manualRangeInvalid = draft.manualRangeEnabled && THRESHOLD_TABS.some((tab) => {
-    const from = draft[tab.fromKey];
-    const to = draft[tab.toKey];
-    return !Number.isFinite(from) ||
-      from < 2_000 ||
-      !Number.isFinite(to) ||
+    const from = parseRangeAmount(rangeInputs[tab.fromKey]);
+    const to = parseRangeAmount(rangeInputs[tab.toKey]);
+    return from === null ||
+      from < 0 ||
+      to === null ||
       to <= from;
   });
+  const activeThreshold = THRESHOLD_TABS.find((tab) => tab.id === thresholdTab)!;
+  const activeThresholdName = language === "en"
+    ? { all: "All", large: "Large", small: "Small" }[thresholdTab]
+    : activeThreshold.label;
+  const activeThresholdFromInput = rangeInputs[activeThreshold.fromKey];
+  const activeThresholdToInput = rangeInputs[activeThreshold.toKey];
+  const activeThresholdFrom = parseRangeAmount(activeThresholdFromInput);
+  const activeThresholdTo = parseRangeAmount(activeThresholdToInput);
+  const deliveryRangeSummary = draft.deliveryFilters.map((filter) => {
+    const tab = THRESHOLD_TABS.find((item) => item.id === filter)!;
+    const from = draft.manualRangeEnabled
+      ? draft[tab.fromKey]
+      : DEFAULT_SETTINGS[tab.fromKey];
+    const to = draft.manualRangeEnabled
+      ? draft[tab.toKey]
+      : DEFAULT_SETTINGS[tab.toKey];
+    const label = language === "en"
+      ? { all: "All", large: "Large", small: "Small" }[filter]
+      : tab.label;
+    return `${label} — ${usd(from, language)}–${usd(to, language)}`;
+  }).join(" · ");
+  const displayRankTo = draft.rankLimit === 2000 ? marketPairCount : draft.rankLimit;
+  const parsedRankFrom = parseRankInput(rankFromInput);
+  const parsedRankTo = parseRankInput(rankToInput);
+  const rankRangeInvalid = parsedRankFrom === null
+    || parsedRankTo === null
+    || parsedRankFrom < 1
+    || parsedRankTo < parsedRankFrom;
+  const settingsInvalid = manualRangeInvalid || rankRangeInvalid;
+  const settingsInvalidRef = useRef(settingsInvalid);
+  draftRef.current = draft;
+  settingsInvalidRef.current = settingsInvalid;
 
   useEffect(() => {
     if (settingsLoaded || !settingsQuery.data) return;
     const initial = settingsDraft(settingsQuery.data);
     setDraft(initial);
+    setRangeInputs(rangeInputValues(initial));
+    setRankFromInput(String(initial.rankFrom));
+    setRankToInput(String(initial.rankLimit === ALL_ASSETS_RANGE ? marketPairCount : initial.rankLimit));
     savedFingerprint.current = settingsFingerprint(initial);
     setSettingsLoaded(true);
   }, [settingsLoaded, settingsQuery.data]);
 
+  useEffect(() => {
+    if (draft.rankLimit === ALL_ASSETS_RANGE && !rankToInputFocusedRef.current) {
+      setRankToInput(String(marketPairCount));
+    }
+  }, [draft.rankLimit, marketPairCount]);
+
   const saveDraftNow = useCallback(() => {
-    if (manualRangeInvalid) return;
+    if (settingsInvalid) return;
+    const settingsBeingSaved = draft;
     if (saveTimer.current !== null) {
       window.clearTimeout(saveTimer.current);
       saveTimer.current = null;
@@ -211,6 +289,7 @@ export default function LiquidationDashboard({ language }: { language: AppLangua
       {
         onSuccess: (saved) => {
           const normalized = settingsDraft(saved);
+          const draftStillMatchesSaved = settingsFingerprint(draftRef.current) === settingsFingerprint(settingsBeingSaved);
           savedFingerprint.current = settingsFingerprint(normalized);
           queryClient.setQueryData(
             getGetLiquidationSettingsQueryKey(),
@@ -219,17 +298,25 @@ export default function LiquidationDashboard({ language }: { language: AppLangua
           void queryClient.invalidateQueries({
             queryKey: getListLiquidationsQueryKey(),
           });
-          setSaveState("saved");
+          setSaveState(draftStillMatchesSaved ? "saved" : "pending");
+          setSavedNotice(draftStillMatchesSaved);
         },
-        onError: () => setSaveState("error"),
+        onError: () => {
+          setSaveState("error");
+          setSavedNotice(false);
+        },
       },
     );
-  }, [draft, manualRangeInvalid, queryClient, saveSettings]);
+  }, [draft, queryClient, saveSettings, settingsInvalid]);
 
   useEffect(() => {
-    if (!settingsLoaded || !settingsQuery.data || manualRangeInvalid) return;
+    if (!settingsLoaded || !settingsQuery.data || settingsInvalid) return;
     const fingerprint = settingsFingerprint(draft);
-    if (fingerprint === savedFingerprint.current) return;
+    if (fingerprint === savedFingerprint.current) {
+      setSaveState("saved");
+      setSavedNotice(true);
+      return;
+    }
     setSaveState("pending");
     const timer = window.setTimeout(() => {
       saveTimer.current = null;
@@ -240,7 +327,45 @@ export default function LiquidationDashboard({ language }: { language: AppLangua
       window.clearTimeout(timer);
       if (saveTimer.current === timer) saveTimer.current = null;
     };
-  }, [draft, manualRangeInvalid, saveDraftNow, settingsLoaded, settingsQuery.data]);
+  }, [draft, saveDraftNow, settingsInvalid, settingsLoaded, settingsQuery.data]);
+
+  useEffect(() => {
+    const flushSettingsBeforeClose = () => {
+      const snapshot = draftRef.current;
+      if (
+        !settingsLoaded ||
+        !settingsQuery.data ||
+        settingsInvalidRef.current
+      ) return;
+      const fingerprint = settingsFingerprint(snapshot);
+      if (
+        fingerprint === savedFingerprint.current ||
+        fingerprint === closeSaveFingerprint.current
+      ) return;
+      closeSaveFingerprint.current = fingerprint;
+      if (saveTimer.current !== null) {
+        window.clearTimeout(saveTimer.current);
+        saveTimer.current = null;
+      }
+      void updateLiquidationSettings(snapshot, { keepalive: true })
+        .then((saved) => {
+          savedFingerprint.current = settingsFingerprint(settingsDraft(saved));
+          queryClient.setQueryData(getGetLiquidationSettingsQueryKey(), saved);
+        })
+        .catch(() => {
+          closeSaveFingerprint.current = null;
+        });
+    };
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === "hidden") flushSettingsBeforeClose();
+    };
+    window.addEventListener("pagehide", flushSettingsBeforeClose);
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+    return () => {
+      window.removeEventListener("pagehide", flushSettingsBeforeClose);
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+    };
+  }, [queryClient, settingsLoaded, settingsQuery.data]);
 
   const visibleEvents = useMemo(() => {
     const events = eventsQuery.data?.events ?? [];
@@ -254,7 +379,20 @@ export default function LiquidationDashboard({ language }: { language: AppLangua
   const updateDraft = <K extends keyof SettingsDraft>(
     key: K,
     value: SettingsDraft[K],
-  ) => setDraft((current) => ({ ...current, [key]: value }));
+  ) => {
+    setDraft((current) => ({ ...current, [key]: value }));
+    setSavedNotice(false);
+    if (key === "rankFrom") setRankFromInput(String(value));
+    if (key === "rankLimit") {
+      setRankToInput(String(value === ALL_ASSETS_RANGE ? marketPairCount : value));
+    }
+  };
+  const updateRankRange = (rankFrom: number, rankLimit: number) => {
+    setDraft((current) => ({ ...current, rankFrom, rankLimit }));
+    setSavedNotice(false);
+    setRankFromInput(String(rankFrom));
+    setRankToInput(String(rankLimit === ALL_ASSETS_RANGE ? marketPairCount : rankLimit));
+  };
 
   const toggleDeliveryFilter = (filter: EventFilter) => {
     const isSelected = draft.deliveryFilters.includes(filter);
@@ -265,7 +403,9 @@ export default function LiquidationDashboard({ language }: { language: AppLangua
     updateDraft("deliveryFilters", deliveryFilters);
   };
 
-  const saveStatusText = saveState === "pending"
+  const saveStatusText = settingsInvalid
+    ? "Проверьте диапазон, чтобы сохранить"
+    : saveState === "pending"
     ? "Изменения сохраняются…"
     : saveState === "saving"
       ? "Сохраняем настройки…"
@@ -330,9 +470,10 @@ export default function LiquidationDashboard({ language }: { language: AppLangua
           >
             <button
               type="button"
-              className={draft.rankLimit === 2000 ? "selected" : ""}
-              aria-pressed={draft.rankLimit === 2000}
-              onClick={() => updateDraft("rankLimit", 2000)}
+              className={draft.rankFrom === 1 && draft.rankLimit === 2000 ? "selected" : ""}
+              aria-pressed={draft.rankFrom === 1 && draft.rankLimit === 2000}
+              disabled={!marketQuery.data?.totalPairs}
+              onClick={() => updateRankRange(1, 2000)}
               data-testid="button-liquidation-rank-all"
             >
               Все
@@ -341,9 +482,9 @@ export default function LiquidationDashboard({ language }: { language: AppLangua
               <button
                 key={range}
                 type="button"
-                className={draft.rankLimit === range ? "selected" : ""}
-                aria-pressed={draft.rankLimit === range}
-                onClick={() => updateDraft("rankLimit", range)}
+                className={draft.rankFrom === 1 && draft.rankLimit === range ? "selected" : ""}
+                aria-pressed={draft.rankFrom === 1 && draft.rankLimit === range}
+                onClick={() => updateRankRange(1, range)}
                 data-testid={`button-liquidation-rank-${range}`}
               >
                 ТОП-{range}
@@ -351,10 +492,61 @@ export default function LiquidationDashboard({ language }: { language: AppLangua
             ))}
           </div>
           <p className="liquidation-setting-help">
-            {draft.rankLimit === 2000
-              ? "Отслеживаются все активы из рейтинга Binance Futures."
-              : `Отслеживаются активы с рангом 1–${draft.rankLimit} по капитализации.`}
+            {draft.rankFrom === 1 && draft.rankLimit === ALL_ASSETS_RANGE
+              ? `Сейчас выбраны все пары: ранги 1–${displayRankTo} из ${marketPairCount}.`
+              : `Сейчас выбраны ранги ${draft.rankFrom}–${displayRankTo} из ${marketPairCount} пар.`}
           </p>
+          <div className="rank-range-editor" role="group" aria-label="Диапазон ранга для ликвидаций">
+            <label className="rank-range-field" htmlFor="liquidation-rank-from">
+              <span>От, ранг</span>
+              <input
+                id="liquidation-rank-from"
+                type="text"
+                inputMode="numeric"
+                maxLength={4}
+                pattern="[0-9]*"
+                value={rankFromInput}
+                aria-invalid={rankRangeInvalid}
+                onChange={(event) => {
+                  const text = event.currentTarget.value;
+                  setRankFromInput(text);
+                  setSavedNotice(false);
+                  const value = parseRankInput(text);
+                  if (value === null || value < 1) return;
+                  updateDraft("rankFrom", value);
+                }}
+                data-testid="input-liquidation-rank-from"
+              />
+            </label>
+            <label className="rank-range-field" htmlFor="liquidation-rank-to">
+              <span>До, ранг</span>
+              <input
+                id="liquidation-rank-to"
+                type="text"
+                inputMode="numeric"
+                maxLength={4}
+                pattern="[0-9]*"
+                value={rankToInput}
+                aria-invalid={rankRangeInvalid}
+                onFocus={() => { rankToInputFocusedRef.current = true; }}
+                onBlur={() => { rankToInputFocusedRef.current = false; }}
+                onChange={(event) => {
+                  const text = event.currentTarget.value;
+                  setRankToInput(text);
+                  setSavedNotice(false);
+                  const value = parseRankInput(text);
+                  if (value === null || value < 1) return;
+                  updateDraft("rankLimit", value);
+                }}
+                data-testid="input-liquidation-rank-to"
+              />
+            </label>
+            {rankRangeInvalid && (
+              <p className="rank-range-error" role="alert">
+                Укажите ранг «От» не выше ранга «До» и в пределах списка.
+              </p>
+            )}
+          </div>
         </div>
 
         <div className="liquidation-watch-row">
@@ -362,7 +554,7 @@ export default function LiquidationDashboard({ language }: { language: AppLangua
             <strong>Размер ликвидаций</strong>
             <p>
               {draft.manualRangeEnabled
-                ? "Порог «От» не может быть ниже $2 000. Настройте диапазон отдельно для каждой вкладки."
+                ? "Диапазоны настраиваются отдельно для каждой вкладки; можно указать любую сумму."
                 : "По умолчанию: все — $2 000–$10 000 000, крупные — $10 000–$10 000 000, небольшие — $2 000–$10 000."}
             </p>
           </div>
@@ -400,11 +592,9 @@ export default function LiquidationDashboard({ language }: { language: AppLangua
               ))}
             </div>
             <p className="liquidation-setting-help">
-              {thresholdTab === "all"
-                ? "Для вкладки «Все»: суммы от $2 000 до $10 000 000."
-                : thresholdTab === "large"
-                  ? "Для вкладки «Крупные»: суммы от $10 000 до $10 000 000."
-                  : "Для вкладки «Небольшие»: суммы от $2 000 до $10 000."}
+              {language === "en"
+                ? `${activeThresholdName} manual range: ${activeThresholdFrom === null ? "—" : usd(activeThresholdFrom, language)}–${activeThresholdTo === null ? "—" : usd(activeThresholdTo, language)}.`
+                : `Ручной диапазон «${activeThresholdName}»: от ${activeThresholdFrom === null ? "—" : usd(activeThresholdFrom, language)} до ${activeThresholdTo === null ? "—" : usd(activeThresholdTo, language)}.`}
             </p>
             <div className="liquidation-range-editor">
             <label
@@ -417,17 +607,19 @@ export default function LiquidationDashboard({ language }: { language: AppLangua
                 <input
                   id={`liquidation-range-${thresholdTab}-from`}
                   type="number"
-                  min={2_000}
+                  min={0}
                   max={1_000_000_000_000}
-                  step={0.01}
-                  value={draft[THRESHOLD_TABS.find((tab) => tab.id === thresholdTab)!.fromKey]}
+                  step="any"
+                  value={activeThresholdFromInput}
                   aria-invalid={manualRangeInvalid}
                   onChange={(event) => {
                     const input = event.currentTarget;
                     const normalized = withoutLeadingZeros(input.value);
                     if (normalized !== input.value) input.value = normalized;
-                    const tab = THRESHOLD_TABS.find((item) => item.id === thresholdTab)!;
-                    if (normalized !== "") updateDraft(tab.fromKey, Number(normalized));
+                    setRangeInputs((current) => ({ ...current, [activeThreshold.fromKey]: normalized }));
+                    setSavedNotice(false);
+                    const amount = parseRangeAmount(normalized);
+                    if (amount !== null) updateDraft(activeThreshold.fromKey, amount);
                   }}
                   data-testid={`input-liquidation-range-${thresholdTab}-from`}
                 />
@@ -443,17 +635,19 @@ export default function LiquidationDashboard({ language }: { language: AppLangua
                 <input
                   id={`liquidation-range-${thresholdTab}-to`}
                   type="number"
-                  min={draft[THRESHOLD_TABS.find((tab) => tab.id === thresholdTab)!.fromKey] + 0.01}
+                  min={activeThresholdFrom ?? 0}
                   max={1_000_000_000_000}
-                  step={0.01}
-                  value={draft[THRESHOLD_TABS.find((tab) => tab.id === thresholdTab)!.toKey]}
+                  step="any"
+                  value={activeThresholdToInput}
                   aria-invalid={manualRangeInvalid}
                   onChange={(event) => {
                     const input = event.currentTarget;
                     const normalized = withoutLeadingZeros(input.value);
                     if (normalized !== input.value) input.value = normalized;
-                    const tab = THRESHOLD_TABS.find((item) => item.id === thresholdTab)!;
-                    if (normalized !== "") updateDraft(tab.toKey, Number(normalized));
+                    setRangeInputs((current) => ({ ...current, [activeThreshold.toKey]: normalized }));
+                    setSavedNotice(false);
+                    const amount = parseRangeAmount(normalized);
+                    if (amount !== null) updateDraft(activeThreshold.toKey, amount);
                   }}
                   data-testid={`input-liquidation-range-${thresholdTab}-to`}
                 />
@@ -462,7 +656,7 @@ export default function LiquidationDashboard({ language }: { language: AppLangua
             </div>
             {manualRangeInvalid && (
               <p className="liquidation-range-error" role="alert">
-                Во всех вкладках «От» должно быть не меньше $2 000, а заполненное «До» — выше «От».
+                Во всех вкладках укажите неотрицательную сумму «От» и сумму «До» выше неё.
               </p>
             )}
           </>
@@ -516,6 +710,11 @@ export default function LiquidationDashboard({ language }: { language: AppLangua
               );
             })}
           </div>
+          <p className="liquidation-setting-help liquidation-delivery-summary" role="status">
+            {language === "en"
+              ? `Telegram will send: ${deliveryRangeSummary}. Change these ranges in the matching tabs above.`
+              : `Сейчас в Telegram выбрано: ${deliveryRangeSummary}. Измените эти диапазоны в соответствующих вкладках выше.`}
+          </p>
         </div>
         <button
           type="button"
@@ -524,8 +723,8 @@ export default function LiquidationDashboard({ language }: { language: AppLangua
           disabled={!settingsLoaded || saveState === "saving" || manualRangeInvalid}
           data-testid="button-save-liquidation-settings"
         >
-          {saveState === "saving" ? "Сохраняем…" : "Сохранить правила"}
-          <ChevronRight size={18} aria-hidden="true" />
+          {saveState === "saving" ? "Сохраняем…" : savedNotice ? "Сохранено" : "Сохранить правила"}
+          {savedNotice ? <Check size={18} aria-hidden="true" /> : <ChevronRight size={18} aria-hidden="true" />}
         </button>
         <p
           className={`liquidation-save-status autosave-${saveState}`}
@@ -636,8 +835,8 @@ export default function LiquidationDashboard({ language }: { language: AppLangua
               : "ПОДКЛЮЧЕНИЕ К BINANCE"}
           </span>
           <span>
-            {PERIODS.find((period) => period.value === draft.period)?.label} · ранг{" "}
-            {draft.rankLimit === 2000 ? "Все" : `ТОП-${draft.rankLimit}`}
+            {PERIODS.find((period) => period.value === draft.period)?.label} · ранги{" "}
+            {draft.rankFrom}–{displayRankTo} из {marketPairCount}
           </span>
         </div>
       </section>

@@ -35,6 +35,7 @@ import {
   getMarketCoins,
   MarketHistoryUnavailableError,
 } from "../lib/market-data";
+import { getCoinLogo, isValidCoinPaprikaId } from "../lib/coin-logo";
 import { getTelegramIdentity, getTelegramUserId } from "../lib/telegram-auth";
 import { getMiniAppUrl, getTelegramUsername } from "../lib/telegram";
 import { PRICE_SIGNAL_HISTORY_RETENTION_MS, scanPriceMovesNow } from "../lib/crypto-monitor";
@@ -119,6 +120,12 @@ function normalizeAlertSettings(settings: DbAlertSettings) {
   };
 }
 
+router.get("/session", (req, res): void => {
+  const identity = getTelegramIdentity(req, res);
+  if (!identity) return;
+  res.json({ mode: identity.profile ? "telegram" : "guest" });
+});
+
 async function ensureSettings(userId: string) {
   await db
     .insert(alertSettingsTable)
@@ -168,6 +175,31 @@ router.get("/market/coins", async (req, res): Promise<void> => {
     req.log.error({ err: error }, "Could not load cryptocurrency market data");
     res.status(502).json({ error: "Не удалось получить котировки рынка." });
   }
+});
+
+router.get("/market/coin-logo", async (req, res): Promise<void> => {
+  const rawCoinId = Array.isArray(req.query.coinId)
+    ? req.query.coinId[0]
+    : req.query.coinId;
+  if (!isValidCoinPaprikaId(rawCoinId)) {
+    res.status(400).end();
+    return;
+  }
+
+  const logo = await getCoinLogo(rawCoinId);
+  if (!logo) {
+    req.log.warn({ coinId: rawCoinId }, "Could not load coin logo");
+    res.status(404).end();
+    return;
+  }
+
+  res
+    .set({
+      "Content-Type": logo.contentType,
+      "Cache-Control": "public, max-age=86400, stale-while-revalidate=604800",
+      "X-Content-Type-Options": "nosniff",
+    })
+    .send(logo.data);
 });
 
 router.get("/market/coins/movements", async (req, res): Promise<void> => {
@@ -266,10 +298,20 @@ router.put("/settings", async (req, res): Promise<void> => {
     input.data.watchPrice,
   );
   const invalidPeriod = CHANGE_PERIODS.find(period =>
-    changeThresholdsByPeriod[period].fromPct > changeThresholdsByPeriod[period].toPct,
+    !Number.isFinite(changeThresholdsByPeriod[period].fromPct)
+    || !Number.isFinite(changeThresholdsByPeriod[period].toPct)
+    || changeThresholdsByPeriod[period].fromPct < 0
+    || changeThresholdsByPeriod[period].fromPct > 100
+    || changeThresholdsByPeriod[period].toPct < 0.1
+    || changeThresholdsByPeriod[period].toPct > 100
+    || changeThresholdsByPeriod[period].fromPct > changeThresholdsByPeriod[period].toPct,
   );
   if (invalidPeriod) {
     res.status(400).json({ error: `Для периода ${invalidPeriod} значение «От» не может быть больше значения «До».` });
+    return;
+  }
+  if (input.data.rankFrom > input.data.rankLimit) {
+    res.status(400).json({ error: "Ранг «От» не может быть выше ранга «До»." });
     return;
   }
 
@@ -294,6 +336,7 @@ router.put("/settings", async (req, res): Promise<void> => {
     .returning();
 
   const alertRulesChanged = !previousSettings
+    || previousSettings.rankFrom !== settings.rankFrom
     || previousSettings.rankLimit !== settings.rankLimit
     || previousSettings.changePeriod !== settings.changePeriod
     || previousSettings.watchPrice !== settings.watchPrice
@@ -332,7 +375,10 @@ router.get("/alerts", async (req, res): Promise<void> => {
       and(
         eq(cryptoAlertsTable.telegramUserId, userId),
         eq(cryptoAlertsTable.kind, "price"),
-        eq(cryptoAlertsTable.historyVisible, true),
+        or(
+          eq(cryptoAlertsTable.historyVisible, true),
+          eq(cryptoAlertsTable.telegramSent, true),
+        ),
         gte(cryptoAlertsTable.occurredAt, new Date(Date.now() - PRICE_SIGNAL_HISTORY_RETENTION_MS)),
       ),
     )
@@ -351,6 +397,7 @@ router.get("/liquidations", async (req, res): Promise<void> => {
   }
   const { since, startRank, endRank } = buildLiquidationQuery(
     settings.period,
+    settings.rankFrom,
     settings.rankLimit,
   );
   const sizeRanges = resolveLiquidationSizeRanges(settings);
@@ -433,11 +480,15 @@ router.put("/liquidations/settings", async (req, res): Promise<void> => {
         from: input.data.smallRangeFromUsd,
         to: input.data.smallRangeToUsd,
       },
-    ].some((range) => range.from < 2_000 || range.to <= range.from)
+    ].some((range) => range.from < 0 || range.to <= range.from)
   ) {
     res.status(400).json({
-      error: "Для каждого ручного диапазона укажите «От» не меньше $2 000 и «До» выше «От».",
+      error: "Для каждого ручного диапазона укажите неотрицательное значение «От» и «До» выше «От».",
     });
+    return;
+  }
+  if (input.data.rankFrom > input.data.rankLimit) {
+    res.status(400).json({ error: "Ранг «От» не может быть выше ранга «До»." });
     return;
   }
   const legacyDeliveryFilter = input.data.deliveryFilters[0] ?? "large";

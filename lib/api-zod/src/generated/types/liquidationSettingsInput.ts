@@ -7,11 +7,19 @@
  */
 import type { LiquidationSettingsInputDeliveryFiltersItem } from './liquidationSettingsInputDeliveryFiltersItem';
 import type { LiquidationSettingsInputPeriod } from './liquidationSettingsInputPeriod';
-import type { LiquidationSettingsInputRankLimit } from './liquidationSettingsInputRankLimit';
 
 export interface LiquidationSettingsInput {
   period: LiquidationSettingsInputPeriod;
-  rankLimit: LiquidationSettingsInputRankLimit;
+  /**
+     * @minimum 1
+     * @maximum 2000
+     */
+  rankFrom: number;
+  /**
+     * @minimum 1
+     * @maximum 2000
+     */
+  rankLimit: number;
   manualRangeEnabled: boolean;
   /**
      * @minimum 0

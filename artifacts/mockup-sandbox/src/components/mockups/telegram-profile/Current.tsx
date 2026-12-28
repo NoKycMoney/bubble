@@ -7,7 +7,7 @@ function Brand() {
       <img src="/__mockup/images/cryptobubbl-logo.webp" alt="" />
       <div className="telegram-preview-brand-copy">
         <strong>CryptoBubbl</strong>
-        <small>@cryptobubbl_bot</small>
+        <small>@binance_bubble_bot</small>
       </div>
     </div>
   );

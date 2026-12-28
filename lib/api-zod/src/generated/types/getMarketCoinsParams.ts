@@ -5,8 +5,11 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
-import type { GetMarketCoinsRange } from './getMarketCoinsRange';
 
 export type GetMarketCoinsParams = {
-range: GetMarketCoinsRange;
+/**
+ * @minimum 1
+ * @maximum 2000
+ */
+range: number;
 };

@@ -7,23 +7,27 @@ import {
   telegramChatsTable,
 } from "@workspace/db";
 import type { MarketCoin, MarketHistoryPeriod } from "./market-data";
-import { getMarketCoinMovements } from "./market-data";
+import { getMarketCoinMovements, getRankedFuturesMarkets } from "./market-data";
 import { logger } from "./logger";
+import {
+  getPricePeriodRule,
+  matchesAbsolutePercentRange,
+  matchesPriceDirection,
+} from "./price-signal-rules";
 import { sendTelegramPhoto } from "./telegram";
 import { renderTelegramSignalImage } from "./telegram-signal-image";
+import { isTelegramUserBlocked } from "./telegram-blocklist";
 
 let started = false;
 let scanInProgress = false;
 let historyPruneInProgress = false;
 export const PRICE_SIGNAL_HISTORY_RETENTION_MS = 24 * 60 * 60_000;
 
-function getRankBounds(rankLimit: number): { start: number; end: number } {
-  if (rankLimit >= 2000) return { start: 1, end: 1000 };
-  if (rankLimit <= 100) return { start: 1, end: 100 };
-  if (rankLimit <= 200) return { start: 101, end: 200 };
-  if (rankLimit <= 300) return { start: 201, end: 300 };
-  if (rankLimit <= 400) return { start: 301, end: 400 };
-  return { start: 401, end: 1000 };
+function getRankBounds(rankFrom: number, rankTo: number): { start: number; end: number } {
+  return {
+    start: Math.max(1, Math.trunc(rankFrom)),
+    end: Math.max(Math.trunc(rankFrom), Math.trunc(rankTo)),
+  };
 }
 
 async function priceTelegramDeliveryStillEnabled(
@@ -36,6 +40,8 @@ async function priceTelegramDeliveryStillEnabled(
       telegramAlertsEnabled: alertSettingsTable.telegramAlertsEnabled,
       watchPrice: alertSettingsTable.watchPrice,
       changePeriod: alertSettingsTable.changePeriod,
+      changeThresholdFromPct: alertSettingsTable.changeThresholdFromPct,
+      changeThresholdToPct: alertSettingsTable.changeThresholdToPct,
       changeThresholdsByPeriod: alertSettingsTable.changeThresholdsByPeriod,
       telegramDirection: alertSettingsTable.telegramDirection,
     })
@@ -44,24 +50,26 @@ async function priceTelegramDeliveryStillEnabled(
     .limit(1);
 
   if (!settings?.telegramAlertsEnabled) return false;
-  const periodEnabled = settings.changeThresholdsByPeriod?.[period]?.enabled
-    ?? (settings.changePeriod === period && settings.watchPrice);
-  if (!periodEnabled) return false;
-  return settings.telegramDirection === "both" ||
-    (settings.telegramDirection === "growth" && changePct > 0) ||
-    (settings.telegramDirection === "fall" && changePct < 0);
+  const periodRule = getPricePeriodRule(settings, period);
+  if (!periodRule.enabled || !matchesAbsolutePercentRange(changePct, periodRule.range)) {
+    return false;
+  }
+  return matchesPriceDirection(changePct, settings.telegramDirection as "both" | "growth" | "fall");
 }
 
 async function saveAlert(input: {
   telegramUserId: string;
   dedupeKey: string;
   coin: MarketCoin;
+  futuresSymbol: string;
   changePct?: number;
   changePeriod?: MarketHistoryPeriod;
   sendTelegram: boolean;
   saveHistory: boolean;
   occurredAt: Date;
 }): Promise<void> {
+  if (isTelegramUserBlocked(input.telegramUserId)) return;
+
   const [created] = await db
     .insert(cryptoAlertsTable)
     .values({
@@ -78,13 +86,36 @@ async function saveAlert(input: {
       notionalUsd: null,
       direction: null,
       occurredAt: input.occurredAt,
-      historyVisible: input.saveHistory,
+      historyVisible: input.saveHistory || input.sendTelegram,
     })
     .onConflictDoNothing()
     .returning();
 
-  if (!created) return;
-  if (!input.sendTelegram) return;
+  const [alert] = created
+    ? [created]
+    : await db
+        .select({
+          id: cryptoAlertsTable.id,
+          telegramSent: cryptoAlertsTable.telegramSent,
+          historyVisible: cryptoAlertsTable.historyVisible,
+        })
+        .from(cryptoAlertsTable)
+        .where(
+          and(
+            eq(cryptoAlertsTable.telegramUserId, input.telegramUserId),
+            eq(cryptoAlertsTable.dedupeKey, input.dedupeKey),
+          ),
+        )
+        .limit(1);
+  if (!alert) return;
+
+  if ((input.saveHistory || input.sendTelegram || alert.telegramSent) && !alert.historyVisible) {
+    await db
+      .update(cryptoAlertsTable)
+      .set({ historyVisible: true })
+      .where(eq(cryptoAlertsTable.id, alert.id));
+  }
+  if (!input.sendTelegram || alert.telegramSent) return;
 
   const [chat] = await db
     .select({ chatId: telegramChatsTable.chatId })
@@ -97,7 +128,7 @@ async function saveAlert(input: {
   try {
     const photo = await renderTelegramSignalImage({
       symbol: input.coin.symbol,
-      name: input.coin.name,
+      futuresSymbol: input.futuresSymbol,
       rank: input.coin.rank,
       priceUsd: input.coin.priceUsd,
       changePct: input.changePct ?? 0,
@@ -119,8 +150,8 @@ async function saveAlert(input: {
   if (sent) {
     await db
       .update(cryptoAlertsTable)
-      .set({ telegramSent: true })
-      .where(eq(cryptoAlertsTable.id, created.id));
+      .set({ telegramSent: true, historyVisible: true })
+      .where(eq(cryptoAlertsTable.id, alert.id));
   }
 }
 
@@ -144,61 +175,71 @@ async function scanPriceMoves(telegramUserId?: string): Promise<void> {
   scanInProgress = true;
   try {
     const settingsQuery = db.select().from(alertSettingsTable);
-    const settings = telegramUserId
+    const loadedSettings = telegramUserId
       ? await settingsQuery.where(eq(alertSettingsTable.telegramUserId, telegramUserId))
       : await settingsQuery;
+    const settings = loadedSettings.filter(
+      (item) => !isTelegramUserBlocked(item.telegramUserId),
+    );
     if (settings.length === 0) return;
 
     const allPeriods: MarketHistoryPeriod[] = ["15m", "1h", "4h", "1d", "1w"];
     const priceRules = settings.flatMap((item) => allPeriods.flatMap((period) => {
-      const periodEnabled = item.changeThresholdsByPeriod?.[period]?.enabled
-        ?? (item.changePeriod === period && item.watchPrice);
-      return periodEnabled ? [{ rule: item, period }] : [];
+      return getPricePeriodRule(item, period).enabled ? [{ rule: item, period }] : [];
     }));
     if (priceRules.length === 0) return;
 
-    const maxRank = Math.max(...priceRules.map(({ rule }) => getRankBounds(rule.rankLimit).end));
+    const maxRank = Math.max(...priceRules.map(({ rule }) => getRankBounds(rule.rankFrom, rule.rankLimit).end));
     const periods = [...new Set(priceRules.map(({ period }) => period))];
-    const snapshots = new Map<MarketHistoryPeriod, Awaited<ReturnType<typeof getMarketCoinMovements>>>();
-    await Promise.all(
-      periods.map(async (period) => {
-        snapshots.set(period, await getMarketCoinMovements(maxRank, period));
-      }),
+    const futuresSymbolByRank = new Map(
+      (await getRankedFuturesMarkets(maxRank)).map((asset) => [asset.rank, asset.futuresSymbol]),
     );
+    const snapshots = new Map<MarketHistoryPeriod, Awaited<ReturnType<typeof getMarketCoinMovements>>>();
+    for (const period of periods) {
+      try {
+        snapshots.set(period, await getMarketCoinMovements(maxRank, period));
+      } catch (error) {
+        logger.error({ err: error, period }, "Price alert period scan failed");
+      }
+    }
     const dayKey = new Date().toISOString().slice(0, 10);
 
     for (const { rule, period } of priceRules) {
       const snapshot = snapshots.get(period);
       if (!snapshot) continue;
-      const threshold = rule.changeThresholdsByPeriod?.[period] ?? {
-        fromPct: rule.changeThresholdFromPct,
-        toPct: rule.changeThresholdToPct,
-      };
-      const rankBounds = getRankBounds(rule.rankLimit);
+      const { range: threshold } = getPricePeriodRule(rule, period);
+      const rankBounds = getRankBounds(rule.rankFrom, rule.rankLimit);
       for (const coin of snapshot.coins) {
         if (
           coin.rank < rankBounds.start ||
           coin.rank > rankBounds.end ||
-          coin.changePct === null ||
-          Math.abs(coin.changePct) < threshold.fromPct ||
-          Math.abs(coin.changePct) > threshold.toPct
+          !matchesAbsolutePercentRange(coin.changePct, threshold)
         ) {
           continue;
         }
-        const matchesTelegramDirection =
-          rule.telegramDirection === "both" ||
-          (rule.telegramDirection === "growth" && coin.changePct > 0) ||
-          (rule.telegramDirection === "fall" && coin.changePct < 0);
-        await saveAlert({
-          telegramUserId: rule.telegramUserId,
-          dedupeKey: `price:${period}:${coin.symbol}:${dayKey}`,
-          coin,
-          changePct: coin.changePct,
-          changePeriod: period,
-          sendTelegram: rule.telegramAlertsEnabled && matchesTelegramDirection,
-          saveHistory: rule.savePriceHistory,
-          occurredAt: new Date(),
-        });
+        const matchesTelegramDirection = matchesPriceDirection(
+          coin.changePct,
+          rule.telegramDirection as "both" | "growth" | "fall",
+        );
+        if (!matchesTelegramDirection) continue;
+        try {
+          await saveAlert({
+            telegramUserId: rule.telegramUserId,
+            dedupeKey: `price:${period}:${coin.symbol}:${dayKey}`,
+            coin,
+            futuresSymbol: futuresSymbolByRank.get(coin.rank) ?? `${coin.symbol}USDT`,
+            changePct: coin.changePct,
+            changePeriod: period,
+            sendTelegram: rule.telegramAlertsEnabled && matchesTelegramDirection,
+            saveHistory: rule.savePriceHistory,
+            occurredAt: new Date(),
+          });
+        } catch (error) {
+          logger.error(
+            { err: error, period, symbol: coin.symbol },
+            "Failed to save or deliver price alert",
+          );
+        }
       }
     }
   } catch (error) {

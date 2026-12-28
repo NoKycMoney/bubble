@@ -25,4 +25,4 @@ channel = "stable-25_05"
 [userenv]
 
 [userenv.production]
-TELEGRAM_MINI_APP_URL = "https://crypto-bubbl.replit.app"
+TELEGRAM_MINI_APP_URL = "https://binance-bubble.replit.app"

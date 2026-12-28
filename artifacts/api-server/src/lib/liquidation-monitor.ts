@@ -11,15 +11,13 @@ import {
 import { getRankedFuturesMarkets } from "./market-data";
 import { logger } from "./logger";
 import {
-  classifyLiquidationSize,
   matchesLiquidationSizeFilter,
   resolveDeliveryFilters,
-  type LiquidationSizeCategory,
-  type LiquidationSizeRanges,
-  MIN_VISIBLE_LIQUIDATION_USD,
   resolveLiquidationSizeRanges,
 } from "./liquidation-size";
-import { sendTelegramText } from "./telegram";
+import { sendTelegramPhoto } from "./telegram";
+import { renderTelegramLiquidationImage } from "./telegram-liquidation-image";
+import { isTelegramUserBlocked } from "./telegram-blocklist";
 
 const STREAM_URL = "wss://fstream.binance.com/market/ws/!forceOrder@arr";
 const EVENT_RETENTION_MS = 8 * 24 * 60 * 60_000;
@@ -78,9 +76,11 @@ const periodMilliseconds: Record<string, number> = {
   "1w": 7 * 24 * 60 * 60_000,
 };
 
-function getRankBounds(rankLimit: number): { start: number; end: number } {
-  if (rankLimit === 2000) return { start: 1, end: 1000 };
-  return { start: 1, end: rankLimit };
+function getRankBounds(rankFrom: number, rankTo: number): { start: number; end: number } {
+  return {
+    start: Math.max(1, Math.trunc(rankFrom)),
+    end: Math.max(Math.trunc(rankFrom), Math.trunc(rankTo)),
+  };
 }
 
 async function refreshRankedAssets(): Promise<void> {
@@ -93,75 +93,13 @@ async function refreshRankedAssets(): Promise<void> {
   }
 }
 
-function formatUsd(value: number): string {
-  return new Intl.NumberFormat("en-US", {
-    style: "currency",
-    currency: "USD",
-    maximumFractionDigits: 2,
-  }).format(value);
-}
-
-function formatPriceUsd(value: number, exactValue?: string | null): string {
-  const source = exactValue && Number.isFinite(Number(exactValue)) && Number(exactValue) > 0
-    ? exactValue
-    : Math.abs(value).toString();
-  const [coefficient, exponentValue] = source.toLowerCase().split("e");
-  const fractionLength = coefficient.split(".")[1]?.length ?? 0;
-  const fractionDigits = Math.max(
-    0,
-    Math.min(20, fractionLength - Number(exponentValue ?? 0)),
-  );
-  return new Intl.NumberFormat("en-US", {
-    style: "currency",
-    currency: "USD",
-    minimumFractionDigits: fractionDigits,
-    maximumFractionDigits: fractionDigits,
-  }).format(value);
-}
-
-function formatTelegramLiquidation(event: {
-  symbol: string;
-  name: string;
-  rank: number;
-  side: "long" | "short";
-  priceUsd: number;
-  priceUsdExact: string;
-  notionalUsd: number;
-  occurredAt: Date;
-  sizeCategory: LiquidationSizeCategory;
-  sizeRanges: LiquidationSizeRanges;
-}): string {
-  const sideLabel = event.side === "long" ? "Лонги" : "Шорты";
-  const sizeLabel = event.sizeCategory === "large"
-    ? "Крупная"
-    : event.sizeCategory === "small"
-      ? "Небольшая"
-      : "Ликвидация";
-  const activeRange = event.sizeRanges[event.sizeCategory];
-  const sizeRange = activeRange.toUsd === null
-    ? `от ${formatUsd(activeRange.fromUsd)} без верхнего порога`
-    : `${formatUsd(activeRange.fromUsd)}–${formatUsd(activeRange.toUsd)}`;
-  const time = new Intl.DateTimeFormat("ru-RU", {
-    hour: "2-digit",
-    minute: "2-digit",
-    timeZone: "UTC",
-  }).format(event.occurredAt);
-  return [
-    `${sizeLabel} ликвидация · ${event.symbol}`,
-    `${event.name} · ранг #${event.rank}`,
-    `Ликвидация: ${sideLabel}`,
-    `Объём: ${formatUsd(event.notionalUsd)}`,
-    `Размер: ${sizeRange}`,
-    `Цена: ${formatPriceUsd(event.priceUsd, event.priceUsdExact)}`,
-    `Время UTC: ${time}`,
-  ].join("\n");
-}
-
 async function sendLiquidationAlerts(event: {
   eventKey: string;
   symbol: string;
+  pair: string;
   name: string;
   rank: number;
+  turnoverRank24h: number | null;
   side: "long" | "short";
   quantity: number;
   priceUsd: number;
@@ -169,11 +107,10 @@ async function sendLiquidationAlerts(event: {
   notionalUsd: number;
   occurredAt: Date;
 }): Promise<void> {
-  if (event.notionalUsd < MIN_VISIBLE_LIQUIDATION_USD) return;
-
   const recipients = await db
     .select({
       telegramUserId: liquidationSettingsTable.telegramUserId,
+      rankFrom: liquidationSettingsTable.rankFrom,
       rankLimit: liquidationSettingsTable.rankLimit,
       manualRangeEnabled: liquidationSettingsTable.manualRangeEnabled,
       allRangeFromUsd: liquidationSettingsTable.allRangeFromUsd,
@@ -203,13 +140,14 @@ async function sendLiquidationAlerts(event: {
     );
 
   for (const recipient of recipients) {
-    const bounds = getRankBounds(recipient.rankLimit);
+    if (isTelegramUserBlocked(recipient.telegramUserId)) continue;
+
+    const bounds = getRankBounds(recipient.rankFrom, recipient.rankLimit);
     const sizeRanges = resolveLiquidationSizeRanges(recipient);
     const deliveryFilters = resolveDeliveryFilters(
       recipient.deliveryFilters,
       recipient.deliveryFilter,
     );
-    const classifiedCategory = classifyLiquidationSize(event.notionalUsd, sizeRanges);
     const matchingDeliveryFilter = deliveryFilters.find((filter) =>
       matchesLiquidationSizeFilter(event.notionalUsd, filter, sizeRanges),
     );
@@ -220,11 +158,6 @@ async function sendLiquidationAlerts(event: {
     ) {
       continue;
     }
-    const sizeCategory =
-      classifiedCategory && deliveryFilters.includes(classifiedCategory)
-        ? classifiedCategory
-        : matchingDeliveryFilter;
-
     const alertId = randomUUID();
     const [created] = await db
       .insert(cryptoAlertsTable)
@@ -249,15 +182,25 @@ async function sendLiquidationAlerts(event: {
     if (!created) continue;
     if (!await liquidationTelegramDeliveryStillEnabled(recipient.telegramUserId)) continue;
     try {
-      const sent = await sendTelegramText(
-        recipient.chatId,
-        formatTelegramLiquidation({
-          ...event,
-          sizeCategory,
-          sizeRanges,
-        }),
-      );
-      if (sent) {
+      let photo: Buffer | null = null;
+      try {
+        photo = await renderTelegramLiquidationImage({
+          symbol: event.symbol,
+          pair: event.pair,
+          turnoverRank24h: event.turnoverRank24h,
+          side: event.side,
+          priceUsd: event.priceUsd,
+          priceUsdExact: event.priceUsdExact,
+          notionalUsd: event.notionalUsd,
+          occurredAt: event.occurredAt,
+        });
+      } catch (error) {
+        logger.warn(
+          { err: error, symbol: event.symbol },
+          "Could not render Binance liquidation card; skipping Telegram alert",
+        );
+      }
+      if (photo && await sendTelegramPhoto(recipient.chatId, photo)) {
         await db
           .update(cryptoAlertsTable)
           .set({ telegramSent: true })
@@ -333,7 +276,12 @@ async function handleForceOrder(messageText: string): Promise<void> {
       .onConflictDoNothing()
       .returning({ id: liquidationEventsTable.id });
     if (!created) return;
-    await sendLiquidationAlerts({ ...event, occurredAt });
+    await sendLiquidationAlerts({
+      ...event,
+      pair: order.s,
+      turnoverRank24h: asset.turnoverRank24h,
+      occurredAt,
+    });
   } catch (error) {
     logger.error(
       { err: error, symbol: asset.symbol, rank: asset.rank },
@@ -410,9 +358,9 @@ export function startLiquidationMonitor(): void {
   logger.info("Binance Futures liquidation monitor started");
 }
 
-export function buildLiquidationQuery(period: string, rankLimit: number) {
+export function buildLiquidationQuery(period: string, rankFrom: number, rankTo: number) {
   const periodMs = periodMilliseconds[period] ?? periodMilliseconds["1d"]!;
-  const bounds = getRankBounds(rankLimit);
+  const bounds = getRankBounds(rankFrom, rankTo);
   return {
     since: new Date(Date.now() - periodMs),
     startRank: bounds.start,

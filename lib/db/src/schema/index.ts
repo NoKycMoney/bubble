@@ -19,4 +19,5 @@
 
 export * from "./crypto-alerts";
 export * from "./liquidations";
+export * from "./telegram-start-counter";
 export * from "./unique-visitor-ip";

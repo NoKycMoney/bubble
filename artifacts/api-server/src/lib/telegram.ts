@@ -1,6 +1,7 @@
 import { db, pool, alertSettingsTable, telegramChatsTable } from "@workspace/db";
 import { eq } from "drizzle-orm";
 import { logger } from "./logger";
+import { isTelegramUserBlocked } from "./telegram-blocklist";
 
 const token = process.env.TELEGRAM_BOT_TOKEN;
 let username: string | null = null;
@@ -360,6 +361,11 @@ async function handleLanguageCallback(update: NonNullable<TelegramUpdate["callba
   }
 
   const userId = String(update.from.id);
+  if (isTelegramUserBlocked(userId)) {
+    await answerBotCallback(update.id, "Доступ к приложению закрыт.");
+    return;
+  }
+
   await db
     .update(telegramChatsTable)
     .set({ language })
@@ -388,6 +394,11 @@ async function handleBotMessage(message: NonNullable<TelegramUpdate["message"]>)
 
   const userId = String(telegramUserId);
   const chatId = String(message.chat.id);
+  if (isTelegramUserBlocked(userId)) {
+    await sendTelegramText(chatId, "Доступ к приложению закрыт.");
+    return;
+  }
+
   const startsBot = /^\/start(?:@\w+)?(?:\s|$)/i.test(text);
 
   if (startsBot) {
@@ -595,7 +606,18 @@ export async function startTelegramPolling(): Promise<void> {
   if (!token || pollingStarted) return;
   pollingStarted = true;
 
-  const bot = await telegramCall<TelegramBot>("getMe");
+  let bot: TelegramBot | null = null;
+  let retryDelayMs = 2_000;
+  while (!bot) {
+    bot = await telegramCall<TelegramBot>("getMe");
+    if (bot) break;
+    logger.warn(
+      { retryDelayMs },
+      "Telegram bot authentication failed; retrying before polling",
+    );
+    await new Promise((resolve) => setTimeout(resolve, retryDelayMs));
+    retryDelayMs = Math.min(retryDelayMs * 2, 60_000);
+  }
   if (!bot) {
     logger.error("Telegram bot authentication failed; polling was not started");
     return;
@@ -607,22 +629,29 @@ export async function startTelegramPolling(): Promise<void> {
   if (!commands) {
     logger.warn({ botUsername: username }, "Failed to register Telegram bot commands");
   }
-  const signalsUrl = miniAppLaunchUrl("signals", "en");
-  if (!signalsUrl) {
-    logger.error("Telegram Mini App URL is not configured; menu button was not updated");
-    return;
-  }
-  const defaultMenuButton = await telegramCall<boolean>("setChatMenuButton", {
-    menu_button: {
-      type: "web_app",
-      text: "Open",
-      web_app: { url: signalsUrl },
-    },
-  });
-  if (!defaultMenuButton) {
-    logger.warn({ botUsername: username }, "Failed to update default Telegram Mini App menu button");
+  if (process.env.NODE_ENV !== "production") {
+    logger.info(
+      { botUsername: username, nodeEnv: process.env.NODE_ENV },
+      "Skipping Telegram Mini App menu update outside production",
+    );
   } else {
-    logger.info({ botUsername: username }, "Updated default Telegram Mini App menu button");
+    const signalsUrl = miniAppLaunchUrl("signals", "en");
+    if (!signalsUrl) {
+      logger.error("Telegram Mini App URL is not configured; menu button was not updated");
+      return;
+    }
+    const defaultMenuButton = await telegramCall<boolean>("setChatMenuButton", {
+      menu_button: {
+        type: "web_app",
+        text: "Open",
+        web_app: { url: signalsUrl },
+      },
+    });
+    if (!defaultMenuButton) {
+      logger.warn({ botUsername: username }, "Failed to update default Telegram Mini App menu button");
+    } else {
+      logger.info({ botUsername: username }, "Updated default Telegram Mini App menu button");
+    }
   }
   const webhook = await telegramCall<TelegramWebhookInfo>("getWebhookInfo");
   if (webhook?.url) {

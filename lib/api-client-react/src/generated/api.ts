@@ -30,6 +30,7 @@ import type {
   AlertSettingsInput,
   AlertsDashboard,
   GetMarketCoinHistoryParams,
+  GetMarketCoinLogoParams,
   GetMarketCoinMovementsParams,
   GetMarketCoinsParams,
   HealthStatus,
@@ -269,6 +270,114 @@ export function useGetMarketCoins<TData = Awaited<ReturnType<typeof getMarketCoi
  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
 
   const queryOptions = getGetMarketCoinsQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getGetMarketCoinLogoUrl = (params: GetMarketCoinLogoParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/market/coin-logo?${stringifiedParams}` : `/api/market/coin-logo`
+}
+
+/**
+ * @summary Get a coin logo from the app's own domain
+ */
+export const getMarketCoinLogo = async (params: GetMarketCoinLogoParams, options?: Parameters<typeof customFetch>[1]): Promise<Blob> => {
+
+  return customFetch<Blob>(getGetMarketCoinLogoUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetMarketCoinLogoQueryKey = (params?: GetMarketCoinLogoParams,) => {
+    return [
+    `/api/market/coin-logo`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getGetMarketCoinLogoQueryOptions = <TData = Awaited<ReturnType<typeof getMarketCoinLogo>>, TError = ErrorType<void>>(params: GetMarketCoinLogoParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMarketCoinLogo>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetMarketCoinLogoQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getMarketCoinLogo>>> = ({ signal }) => getMarketCoinLogo(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getMarketCoinLogo>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetMarketCoinLogoQueryResult = NonNullable<Awaited<ReturnType<typeof getMarketCoinLogo>>>
+export type GetMarketCoinLogoQueryError = ErrorType<void>
+
+
+export function useGetMarketCoinLogo<TData = Awaited<ReturnType<typeof getMarketCoinLogo>>, TError = ErrorType<void>>(
+ params: GetMarketCoinLogoParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMarketCoinLogo>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getMarketCoinLogo>>,
+          TError,
+          Awaited<ReturnType<typeof getMarketCoinLogo>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetMarketCoinLogo<TData = Awaited<ReturnType<typeof getMarketCoinLogo>>, TError = ErrorType<void>>(
+ params: GetMarketCoinLogoParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMarketCoinLogo>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getMarketCoinLogo>>,
+          TError,
+          Awaited<ReturnType<typeof getMarketCoinLogo>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetMarketCoinLogo<TData = Awaited<ReturnType<typeof getMarketCoinLogo>>, TError = ErrorType<void>>(
+ params: GetMarketCoinLogoParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMarketCoinLogo>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary Get a coin logo from the app's own domain
+ */
+
+export function useGetMarketCoinLogo<TData = Awaited<ReturnType<typeof getMarketCoinLogo>>, TError = ErrorType<void>>(
+ params: GetMarketCoinLogoParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMarketCoinLogo>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetMarketCoinLogoQueryOptions(params,options)
 
   const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 

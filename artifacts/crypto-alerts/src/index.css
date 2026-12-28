@@ -308,9 +308,6 @@ button, input, select { font: inherit; }
 .language-switch button:hover {
   background:rgba(26,188,100,.3);
 }
-.connection-pill { display:flex;align-items:center;gap:8px;border:1px solid #303b45;border-radius:20px;padding:7px 11px;color:#aab5bd;font-size:11px;font-weight:700; }
-.connection-pill.online { color:#a4dbbf;border-color:#335647;background:rgba(85,155,118,.08); }
-.connection-label { white-space:nowrap; }
 .unique-ip-counter {
   display:flex;min-width:72px;height:38px;align-items:center;justify-content:center;gap:8px;
   padding:0 12px;border:1px solid rgba(104,160,72,.65);border-radius:13px;
@@ -330,8 +327,7 @@ button, input, select { font: inherit; }
   box-shadow:0 0 14px rgba(74,221,123,.14);
 }
 .telegram-user-avatar img { display:block;width:100%;height:100%;object-fit:cover; }
-.status-dot,.live-dot { width:6px;height:6px;border-radius:50%;background:#64c598;display:inline-block;box-shadow:0 0 0 3px rgba(100,197,152,.12); }
-.offline .status-dot { background:#e2a26c;box-shadow:0 0 0 3px rgba(226,162,108,.12); }
+.live-dot { width:6px;height:6px;border-radius:50%;background:#64c598;display:inline-block;box-shadow:0 0 0 3px rgba(100,197,152,.12); }
 .api-health { color:#6f7c88;font:10px var(--app-font-mono);display:flex;align-items:center;gap:7px; }
 .api-health span { width:5px;height:5px;border-radius:50%;background:#5bc28e; }
 .api-health.health-error span { background:#df7470; }
@@ -391,6 +387,15 @@ button, input, select { font: inherit; }
 .range-option { color:#8b98a3;background:transparent;border:1px solid transparent;border-radius:6px;padding:6px 10px;font:10px var(--app-font-mono);cursor:pointer;transition:background .16s,color .16s,border-color .16s; }
 .range-option:hover { color:#d6e3dc;background:#29342f; }
 .range-option.selected { color:#a4d9ba;background:#2b4037;border-color:#426251; }
+.rank-range-editor { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;padding:12px;border:1px solid rgba(79,140,101,.26);border-radius:10px;background:rgba(4,14,8,.7); }
+.market-panel > .rank-range-editor { margin:0 22px 12px; }
+.rank-range-field { display:grid;gap:6px;min-width:0;color:#8ea596; }
+.rank-range-field > span { font:10px var(--app-font-mono); }
+.rank-range-field input { width:100%;min-width:0;min-height:40px;padding:8px 10px;border:1px solid rgba(79,140,101,.32);border-radius:8px;background:#06120a;color:#e6f4ea;font:14px var(--app-font-mono); }
+.rank-range-field input:focus { border-color:#36e889;outline:2px solid rgba(54,232,137,.2); }
+.rank-range-field input[aria-invalid="true"] { border-color:#ef6f87; }
+.rank-range-help,.rank-range-error { grid-column:1/-1;margin:0;font-size:11px;line-height:1.45;color:#84968b; }
+.rank-range-error { color:#ff8297; }
 .change-sort-button { display:flex;flex:none;align-items:center;justify-content:center;gap:6px;padding:7px 10px;border:1px solid rgba(119,155,133,.2);border-radius:7px;color:#91a69a;background:rgba(16,31,22,.72);font:10px var(--app-font-mono);white-space:nowrap;cursor:pointer;transition:color .16s,border-color .16s,background .16s; }
 .change-sort-button:hover,.change-sort-button.active { color:#a9edc0;border-color:rgba(56,214,122,.45);background:rgba(34,111,61,.28); }
 .change-sort-button .sort-icon { transition:transform .18s ease; }
@@ -582,8 +587,6 @@ button, input, select { font: inherit; }
   .language-switch > svg { width:13px;height:13px; }
   .language-switch button { min-width:25px;height:24px;padding:0 3px;font-size:9px; }
   .api-health { display:none; }
-  .connection-pill { width:22px;height:22px;justify-content:center;gap:0;padding:0;font-size:9px; }
-  .connection-label { display:none; }
   .unique-ip-counter { min-width:55px;height:30px;gap:5px;padding:0 8px;font-size:11px; }
   .unique-ip-counter svg { width:14px;height:14px; }
   .telegram-user-badge { max-width:98px;gap:5px; }
@@ -622,6 +625,7 @@ button, input, select { font: inherit; }
   .top-rank-bar { margin:0 15px 8px;padding:6px;gap:3px; }
   .top-rank-option { padding:7px 2px;font-size:9px; }
   .range-bar { margin:0 15px 10px;padding:9px;gap:6px; }
+  .market-panel > .rank-range-editor { margin:0 15px 10px; }
   .range-label { display:none; }
   .range-options { flex:1;min-width:0;width:auto;justify-content:space-between;gap:1px; }
   .range-option { padding:6px 5px; }
@@ -665,7 +669,6 @@ button, input, select { font: inherit; }
   .language-switch > svg { width:12px;height:12px; }
   .language-switch button { min-width:23px;height:23px;padding:0 2px;font-size:9px; }
   .intro h1 { font-size:30px; }
-  .connection-pill { font-size:8px; }
   .metric { padding:11px; }
   .metric-top { font-size:8px; }
   .range-option { padding:6px 5px;font-size:9px; }
@@ -1200,13 +1203,10 @@ body { background:#050806; }
 .brand-name { color:#effff5;letter-spacing:-.035em; }
 .brand-name span { color:#36f394;font-weight:700; }
 .brand small { color:#6cbd91;letter-spacing:.04em;font-size:8px; }
-.connection-pill { border-color:rgba(84,128,101,.44);background:rgba(5,19,11,.56); }
-.connection-pill.online { color:#55f0a1;border-color:rgba(46,255,146,.48);background:rgba(12,77,43,.2); }
-.status-dot,.live-dot,.api-health span {
+.live-dot,.api-health span {
   background:#31f492;
   box-shadow:0 0 9px rgba(49,244,146,.58),0 0 0 3px rgba(49,244,146,.11);
 }
-.offline .status-dot { background:#ffb276;box-shadow:0 0 0 3px rgba(255,178,118,.12); }
 .main-wrap { position:relative; }
 .eyebrow,.section-kicker { color:#60d999; }
 .intro h1 { color:#f3fff7; }
@@ -1452,16 +1452,6 @@ body { background:#050806; }
   outline:2px solid #36f394;
   outline-offset:3px;
 }
-.connection-pill {
-  display:grid;
-  width:38px;
-  height:38px;
-  flex:none;
-  place-items:center;
-  padding:0;
-  border-radius:50%;
-}
-.connection-pill .status-dot { width:9px;height:9px; }
 .telegram-profile-backdrop {
   position:fixed;
   z-index:100;
@@ -1612,7 +1602,6 @@ body { background:#050806; }
 }
 @media (max-width:700px) {
   .telegram-user-badge { width:34px;height:34px; }
-  .connection-pill { width:32px;height:32px; }
   .telegram-profile-backdrop { padding:12px; }
   .telegram-profile-dialog { max-height:calc(100dvh - 24px);padding:16px;border-radius:23px; }
   .telegram-profile-close { top:10px;right:10px;width:36px;height:36px; }

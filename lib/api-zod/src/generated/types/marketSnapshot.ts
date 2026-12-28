@@ -6,10 +6,15 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { MarketCoin } from './marketCoin';
-import type { MarketSnapshotRange } from './marketSnapshotRange';
 
 export interface MarketSnapshot {
-  range: MarketSnapshotRange;
+  /**
+     * @minimum 1
+     * @maximum 2000
+     */
+  range: number;
+  /** @minimum 0 */
+  totalPairs: number;
   updatedAt: Date;
   coins: MarketCoin[];
 }

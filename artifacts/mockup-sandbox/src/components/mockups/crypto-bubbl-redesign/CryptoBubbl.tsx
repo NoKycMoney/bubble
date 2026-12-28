@@ -99,7 +99,7 @@ export default function CryptoBubbl() {
             <div className="cb-telegram-top"><span className="cb-telegram-icon"><Send size={17} /></span><span className="cb-telegram-state"><i /> ПОДКЛЮЧЁН</span></div>
             <h3>Один сигнал.<br />Два места.</h3>
             <p>Бот получает те же рыночные отчёты, что и приложение.</p>
-            <a className="cb-bot" href="https://t.me/cryptobubbl_bot" target="_blank" rel="noreferrer"><Send size={12} /> @cryptobubbl_bot</a>
+            <a className="cb-bot" href="https://t.me/binance_bubble_bot" target="_blank" rel="noreferrer"><Send size={12} /> @binance_bubble_bot</a>
             <div className="cb-telegram-divider" />
             <div className="cb-telegram-detail"><span><Wifi size={12} /> Telegram-бот</span><b>на связи</b></div>
             <div className="cb-telegram-detail"><span><Activity size={12} /> Mini App</span><b>настроено</b></div>

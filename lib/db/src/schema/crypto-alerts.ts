@@ -10,6 +10,7 @@ export type PriceChangeThresholdsByPeriod = Record<
 
 export const alertSettingsTable = pgTable("crypto_alert_settings", {
   telegramUserId: text("telegram_user_id").primaryKey(),
+  rankFrom: integer("rank_from").notNull().default(1),
   rankLimit: integer("rank_limit").notNull().default(100),
   changePeriod: text("change_period").notNull().default("1d"),
   changeSortMode: text("change_sort_mode"),

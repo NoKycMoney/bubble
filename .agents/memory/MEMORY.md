@@ -1,1 +1,2 @@
 - [Crypto alert product scope](crypto-market-scope.md) — Binance USDT-M, Telegram controls, independent timeframe alerts, exact liquidation prices, and privacy-safe visitor counts.
+- [External Neon migration safety](neon-migration-safety.md) — scope app migrations and inspect temporary branches after blocked responses.
